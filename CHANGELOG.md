@@ -2,6 +2,13 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.1.1] - 2026-12-12
+### Fix
+- **release**: read the pre-bump version during adoption (#3)
+- **release**: read the pre-bump version during adoption
+- **governance**: replay Cargo releases during adoption (#2)
+- **governance**: replay Cargo releases during adoption
+
 ## [0.1.0] - 2026-12-12
 ### Feat
 - **governance**: add trusted PR validation and controlled merges
