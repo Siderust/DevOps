@@ -4,7 +4,7 @@ set -euo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-(( $# == 3 )) || fail "Usage: $0 TAG RELEASE_COMMIT 'REQUIRED_CRATES'"
+(( $# == 3 || $# == 4 )) || fail "Usage: $0 TAG RELEASE_COMMIT 'REQUIRED_CRATES' [PYPI_PROJECT]"
 tag=$1
 expected=$2
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]] ||
@@ -17,7 +17,10 @@ git merge-base --is-ancestor "$commit" refs/remotes/origin/main ||
 
 version=${tag#v}
 package_list='^[[:blank:]]*[A-Za-z0-9_][A-Za-z0-9_-]*([[:blank:]]+[A-Za-z0-9_][A-Za-z0-9_-]*)*[[:blank:]]*$'
-[[ "$3" =~ $package_list ]] || fail "Supply the configured list of required crates."
+pypi=${4:-}
+[[ -z "$3" || "$3" =~ $package_list ]] || fail "Invalid list of required crates."
+[[ -z "$pypi" || "$pypi" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || fail "Invalid PyPI project."
+[[ -n "$3" || -n "$pypi" ]] || fail "Configure at least one required package."
 read -r -a packages <<< "$3"
 
 notes=$(mktemp)
@@ -58,9 +61,15 @@ for (( attempt=1; attempt<=attempts; attempt++ )); do
     for package in "${packages[@]}"; do
         crate_visible "$package" || missing+=("$package")
     done
+    if [[ -n "$pypi" ]]; then
+        if ! curl -fsS --max-time 10 "https://pypi.org/pypi/$pypi/$version/json" |
+            jq -e --arg version "$version" '.info.version == $version and any(.urls[]; .yanked == false)' >/dev/null; then
+            missing+=("PyPI:$pypi")
+        fi
+    fi
     (( ${#missing[@]} )) || break
     if (( attempt == attempts )); then
-        fail "Version $version is missing or yanked on crates.io for: ${missing[*]}"
+        fail "Version $version is missing or yanked for: ${missing[*]}"
     fi
     sleep "$interval"
 done

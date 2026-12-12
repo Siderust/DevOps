@@ -30,6 +30,10 @@ MOCK
 cat > "$scratch/bin/curl" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ "${*: -1}" == https://pypi.org/* ]]; then
+    cat "$FIXTURE/pypi"
+    exit
+fi
 crate=${*: -1}
 crate=${crate##*/}
 cat "$FIXTURE/$crate"
@@ -74,8 +78,12 @@ printf '{"vers":"1.2.3","yanked":false}\n' > "$scratch/example-core"
 printf '{"vers":"1.2.3","yanked":true}\n' > "$scratch/example"
 reject 'does not match' v1.2.3 "$(git rev-parse 'v1.2.3^{tag}')" 'example-core example'
 reject 'Missing release tag' v1.2.4 "$commit" 'example-core example'
-reject 'missing or yanked on crates.io for: example' v1.2.3 "$commit" 'example-core example'
+reject 'missing or yanked for: example' v1.2.3 "$commit" 'example-core example'
+printf '{"info":{"version":"1.2.3"},"urls":[{"yanked":true}]}\n' > "$scratch/pypi"
+reject 'PyPI:example' v1.2.3 "$commit" '' example
 test ! -e "$scratch/writes"
+printf '{"info":{"version":"1.2.3"},"urls":[{"yanked":false}]}\n' > "$scratch/pypi"
+finalize v1.2.3 "$commit" '' example
 printf '{"vers":"1.2.3","yanked":false}\n' > "$scratch/example"
 finalize v1.2.3 "$commit" 'example-core example'
 grep -Fx -- --verify-tag "$scratch/writes"

@@ -11,7 +11,10 @@ on:
         default: ''
       required-packages:
         type: string
-        required: true
+        default: ''
+      required-pypi-project:
+        type: string
+        default: ''
       devops-ref:
         description: Immutable DevOps commit containing the release helper
         type: string
@@ -31,6 +34,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.release-tag }}
       RECOVERY_COMMIT: ${{ inputs.recovery-commit }}
       REQUIRED_PACKAGES: ${{ inputs.required-packages }}
+      REQUIRED_PYPI_PROJECT: ${{ inputs.required-pypi-project }}
       DEVOPS_REF: ${{ inputs.devops-ref }}
     steps:
       - name: Authorize event and DevOps pin
@@ -62,4 +66,4 @@ jobs:
         run: |
           set -euo pipefail
           expected=${RECOVERY_COMMIT:-$(git rev-parse --verify "$GITHUB_SHA^{commit}")}
-          bash .release-tools/scripts/publish-github-release.sh "$RELEASE_TAG" "$expected" "$REQUIRED_PACKAGES"
+          bash .release-tools/scripts/publish-github-release.sh "$RELEASE_TAG" "$expected" "$REQUIRED_PACKAGES" "$REQUIRED_PYPI_PROJECT"
