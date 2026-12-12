@@ -92,7 +92,7 @@ def update_cargo_lock(spec):
 
 
 def preserve_history():
-    path = "CHANGELOG.md"
+    path = SPEC.get("changelog", "CHANGELOG.md")
     generated = read(path)
     heading = re.compile(r"^## \[" + re.escape(NEW) + r"\][^\n]*$", re.M)
     match = heading.search(generated)
