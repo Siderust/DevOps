@@ -102,15 +102,26 @@ if [[ "$title" == 'chore(release): '* ]]; then
     [[ "$title" == "$(git show -s --format=%s "$head")" ]] ||
         fail "Use the Commitizen release commit subject as the PR title."
     release_base=$base
-    if "$bootstrap" && ! git cat-file -e "$base:$changelog" 2>/dev/null; then
-        # A first-release preview may include the adoption commits.
+    if "$bootstrap"; then
+        # An adoption preview may include the setup commits before the release.
         release_base=$(git rev-parse "$head^")
         git merge-base --is-ancestor "$base" "$release_base" ||
             fail "Prepare the first release on top of the current base."
-        [[ -z "$(git tag --list)" ]] ||
-            fail "A first-release adoption requires an untagged repository."
-        git show "$release_base:$changelog" | cmp - "$scripts/../templates/changelog-preamble.md" ||
-            fail "Use the canonical changelog preamble before the first release."
+        if git cat-file -e "$base:$changelog" 2>/dev/null; then
+            git diff --quiet "$base" "$release_base" -- ":(literal)$changelog" ||
+                fail "Preserve the existing changelog while adopting release governance."
+            # Cargo consumers also run the release rehearsal against the actual PR base.
+            if [[ -f Cargo.toml ]]; then
+                bash "$scripts/check-release.sh" "$base" "$head" "$changelog"
+            else
+                fail "Adoption with an existing changelog requires the Cargo release rehearsal."
+            fi
+        else
+            [[ -z "$(git tag --list)" ]] ||
+                fail "A first-release adoption requires an untagged repository."
+            git show "$release_base:$changelog" | cmp - "$scripts/../templates/changelog-preamble.md" ||
+                fail "Use the canonical changelog preamble before the first release."
+        fi
         if git log --format=%s "$base..$release_base" | grep '^chore(release): ' >/dev/null; then
             fail "A first-release adoption can contain only one release commit."
         fi
