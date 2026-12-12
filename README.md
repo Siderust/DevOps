@@ -118,3 +118,22 @@ Call `.github/workflows/publish-cargo.yml` at the same reviewed DevOps SHA as th
 Create the publication environment in the calling repository. Allow only approved version tags and the protected release branch for recovery, require reviewer approval, and store the scoped registry token as the environment secret `CRATES_IO_TOKEN`. Pass `CRATES_IO_TOKEN: environment-only` in the caller's `secrets` mapping. The literal is a placeholder for GitHub's named secret binding. The environment value overrides it in the upload job, and an empty value or the placeholder fails closed. Keep registry credentials out of repository and organization secrets.
 
 Verification and upload run on separate runners. The upload job repeats authorization and matches the verified commit and package selection before loading tooling. Both jobs use the DevOps gitlink from the original release commit, including recovery dispatched from a newer release branch.
+
+### GitHub Releases and manual FFI publication
+
+Call `publish-github-release.yml` after Cargo publication completes. Pass the
+fixed list of required crates, the release tag, and the same DevOps SHA as the
+workflow pin. The finalizer reads the version's notes at the tagged commit and
+waits until every required crate version is visible on crates.io. The caller
+grants `contents: write` only to the finalizer job.
+
+For an existing tag, dispatch from `main` with the original release commit
+SHA. A consumer can expose a release-only mode that skips Cargo upload and
+runs the same finalizer against the full list of required crates.
+
+For manually approved FFI publication, call `publish-cargo.yml` from a
+`workflow_dispatch` caller, restrict the allowlist to its FFI crate, and set
+`check-ffi` to that crate. Map the caller's explicit approval to the inverse
+of `verify-only`. The unconfirmed dispatch runs verification without
+uploading. The consumer controls whether the FFI crate is required for its
+GitHub Release.

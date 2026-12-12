@@ -1,0 +1,65 @@
+name: Finalize GitHub Release
+
+on:
+  workflow_call:
+    inputs:
+      release-tag:
+        type: string
+        required: true
+      recovery-commit:
+        type: string
+        default: ''
+      required-packages:
+        type: string
+        required: true
+      devops-ref:
+        description: Immutable DevOps commit containing the release helper
+        type: string
+        required: true
+
+concurrency:
+  group: github-release-${{ inputs.release-tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.release-tag }}
+      RECOVERY_COMMIT: ${{ inputs.recovery-commit }}
+      REQUIRED_PACKAGES: ${{ inputs.required-packages }}
+      DEVOPS_REF: ${{ inputs.devops-ref }}
+    steps:
+      - name: Authorize event and DevOps pin
+        run: |
+          set -euo pipefail
+          [[ "$DEVOPS_REF" =~ ^[0-9a-f]{40}$ ]]
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" && -z "$RECOVERY_COMMIT" ]]
+              ;;
+            workflow_dispatch)
+              [[ "$GITHUB_REF" == refs/heads/main && "$RECOVERY_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+              ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: Siderust/DevOps
+          ref: ${{ inputs.devops-ref }}
+          path: .release-tools
+          persist-credentials: false
+      - name: Publish the verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected=${RECOVERY_COMMIT:-$(git rev-parse --verify "$GITHUB_SHA^{commit}")}
+          bash .release-tools/scripts/publish-github-release.sh "$RELEASE_TAG" "$expected" "$REQUIRED_PACKAGES"
