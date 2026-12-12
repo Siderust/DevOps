@@ -61,10 +61,15 @@ if [[ -s "$scratch/tags" ]]; then
     git merge-base --is-ancestor "refs/tags/$previous_tag" "$base" ||
         fail "Expected existing release tag $previous_tag on the base history. Fetch full history and tags."
     "$base_has_changelog" || fail "A tagged release requires an existing changelog."
-    historical_heading=$(grep -m1 '^## \[' "$scratch/base-changelog") ||
-        fail "The changelog must start its release entries with [$previous_version]."
-    [[ "$historical_heading" == "## [$previous_version]" || "$historical_heading" == "## [$previous_version] - "* ]] ||
-        fail "The latest changelog entry must be [$previous_version]."
+    historical_heading=$(grep -m1 '^## \[' "$scratch/base-changelog" || true)
+    if [[ -z "$historical_heading" ]]; then
+        ! git cat-file -e "refs/tags/$previous_tag:$changelog" 2>/dev/null &&
+            cmp -s "$scratch/base-changelog" "$scripts/../templates/changelog-preamble.md" ||
+            fail "Only a tag that predates the changelog can use the canonical preamble."
+    else
+        [[ "$historical_heading" == "## [$previous_version]" || "$historical_heading" == "## [$previous_version] - "* ]] ||
+            fail "The latest changelog entry must be [$previous_version]."
+    fi
 fi
 
 prepared=false

@@ -110,6 +110,18 @@ bash "$devops/scripts/check-release.sh" "$base" HEAD CHANGELOG.md
 head -c "$(wc -c < "$scratch/initial-preamble")" CHANGELOG.md | cmp "$scratch/initial-preamble" -
 test -z "$(git tag --list)"
 
+start_consumer legacy_without_notes
+write_package . siderust-devops-legacy-fixture 'version = "1.0.0"'
+git add .github .gitmodules Cargo.toml src
+git commit -qm 'feat: tag a package before adding release tooling'
+git tag v1.0.0
+cp "$devops/templates/changelog-preamble.md" CHANGELOG.md
+echo 'pre_bump_hooks = ["bash .github/devops/scripts/sync-cargo-lockfiles.sh"]' >> .cz.toml
+cargo generate-lockfile
+git add .
+git commit -qm 'ci: adopt the canonical changelog preamble'
+bash "$devops/scripts/check-release.sh" HEAD HEAD CHANGELOG.md
+
 start_consumer single
 write_package . siderust-devops-single-fixture 'version = "1.0.0"'
 echo 'pre_bump_hooks = ["bash .github/devops/scripts/sync-cargo-lockfiles.sh"]' >> .cz.toml
