@@ -7,8 +7,8 @@ if (( $# < 3 )); then
     echo "Usage: $0 BASE HEAD CHANGELOG [FIXTURE_MANIFEST ...]" >&2
     exit 2
 fi
-base=$(git rev-parse --verify "$1^{commit}")
-head=$(git rev-parse --verify "$2^{commit}")
+base=$(git rev-parse --verify --end-of-options "$1^{commit}")
+head=$(git rev-parse --verify --end-of-options "$2^{commit}")
 changelog=$3
 shift 3
 root=$(git rev-parse --show-toplevel)
@@ -25,8 +25,15 @@ git config tag.gpgsign false
 git config core.hooksPath /dev/null
 
 git checkout --quiet --detach "$base"
-previous_version=$(cz version --project)
-previous_tag=$(cz version --project --tag)
+if [[ -f .cz.toml ]]; then
+    previous=(cz)
+else
+    # First adoption: read the base Cargo version with the proposed configuration.
+    git show "$head:.cz.toml" > "$scratch/consumer.cz.toml"
+    previous=(cz --config "$scratch/consumer.cz.toml")
+fi
+previous_version=$("${previous[@]}" version --project)
+previous_tag=$("${previous[@]}" version --project --tag)
 git show "HEAD:$changelog" > "$scratch/previous-changelog"
 
 git checkout --quiet --detach "$head"

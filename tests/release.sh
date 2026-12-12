@@ -73,14 +73,17 @@ initial_release() {
 start_consumer single
 write_package . siderust-devops-single-fixture 'version = "1.0.0"'
 echo 'pre_bump_hooks = ["bash .github/devops/scripts/sync-cargo-lockfiles.sh"]' >> .cz.toml
+mv .cz.toml "$scratch/consumer.cz.toml"
 initial_release
 old=$(git rev-parse refs/tags/v1.0.0)
-git commit -qm 'fix: preserve package behavior' --allow-empty
+mv "$scratch/consumer.cz.toml" .cz.toml
+git add .cz.toml
+git commit -qm 'fix: preserve package behavior'
 git clone --quiet --no-local "$PWD" "$scratch/fresh"
 (
     cd "$scratch/fresh/src"
     test ! -e ../.github/devops/scripts/check-release.sh
-    bash "$devops/scripts/check-release.sh" HEAD HEAD CHANGELOG.md
+    bash "$devops/scripts/check-release.sh" HEAD^ HEAD CHANGELOG.md
     test ! -e ../.github/devops/scripts/check-release.sh
     test "$(git rev-parse refs/tags/v1.0.0)" = "$old"
     test -z "$(git status --porcelain)"
