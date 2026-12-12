@@ -9,18 +9,24 @@ fail() {
 }
 
 governed=false
-if [[ "${1:-}" == --governed ]]; then
-    governed=true
+allow_untagged_history=false
+while [[ "${1:-}" == --* ]]; do
+    case "$1" in
+        --governed) governed=true ;;
+        --allow-untagged-history) allow_untagged_history=true ;;
+        *) fail "Unknown rehearsal option: $1" ;;
+    esac
     shift
-fi
+done
 if (( $# < 3 )); then
-    echo "Usage: $0 [--governed] BASE HEAD CHANGELOG [FIXTURE_MANIFEST ...]" >&2
+    echo "Usage: $0 [--governed] [--allow-untagged-history] BASE HEAD CHANGELOG [FIXTURE_MANIFEST ...]" >&2
     exit 2
 fi
 base=$(git rev-parse --verify --end-of-options "$1^{commit}")
 head=$(git rev-parse --verify --end-of-options "$2^{commit}")
 changelog=$3
 shift 3
+scripts=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(git rev-parse --show-toplevel)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -70,6 +76,8 @@ if [[ -s "$scratch/tags" ]]; then
         [[ "$historical_heading" == "## [$previous_version]" || "$historical_heading" == "## [$previous_version] - "* ]] ||
             fail "The latest changelog entry must be [$previous_version]."
     fi
+elif "$allow_untagged_history" && "$base_has_changelog"; then
+    historical_heading=$(grep -m1 '^## \[' "$scratch/base-changelog" || true)
 fi
 
 prepared=false
@@ -104,10 +112,10 @@ if "$base_has_changelog"; then
     cmp "$changelog" "$scratch/base-changelog" ||
         fail "The existing changelog must be preserved before Commitizen runs."
 fi
-if [[ -n "$historical_heading" ]]; then
+if [[ -s "$scratch/tags" && -n "$historical_heading" ]]; then
     git merge-base --is-ancestor "refs/tags/$previous_tag" HEAD ||
         fail "The release source is missing the previous tagged release."
-elif grep -q '^## \[' "$changelog"; then
+elif [[ -z "$historical_heading" ]] && grep -q '^## \[' "$changelog"; then
     fail "An untagged project must start with a changelog preamble without bracketed release headings."
 fi
 

@@ -122,6 +122,23 @@ git add .
 git commit -qm 'ci: adopt the canonical changelog preamble'
 bash "$devops/scripts/check-release.sh" HEAD HEAD CHANGELOG.md
 
+start_consumer untagged_with_notes
+write_package . siderust-devops-untagged-fixture 'version = "1.0.0"'
+sed -i 's/changelog_incremental = true/changelog_incremental = false/' .cz.toml
+cat >> .cz.toml <<'TOML'
+pre_bump_hooks = [
+    "bash .github/devops/scripts/sync-cargo-lockfiles.sh",
+    "python3 .github/devops/scripts/sync-release-metadata.py",
+]
+TOML
+mkdir scripts
+printf '{"fields":[],"cargo_locks":[]}\n' > scripts/release-sync.json
+cargo generate-lockfile
+git add .
+git commit -qm 'feat: preserve legacy notes before tagging'
+expect_failure bash "$devops/scripts/check-release.sh" HEAD HEAD CHANGELOG.md
+bash "$devops/scripts/check-release.sh" --allow-untagged-history HEAD HEAD CHANGELOG.md
+
 start_consumer single
 write_package . siderust-devops-single-fixture 'version = "1.0.0"'
 echo 'pre_bump_hooks = ["bash .github/devops/scripts/sync-cargo-lockfiles.sh"]' >> .cz.toml
