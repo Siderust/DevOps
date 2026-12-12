@@ -110,6 +110,10 @@ def preserve_history():
     end = match.end() + following.start() if following else len(generated)
     entry = generated[match.start():end].rstrip()
     if not first:
+        preamble = Path(__file__).resolve().parents[1] / "templates/changelog-preamble.md"
+        if old == preamble.read_text(encoding="utf-8"):
+            write(path, old.rstrip() + "\n\n" + entry + "\n")
+            return
         # The first tagged release has an explicitly archived, untagged history.
         if "[Historical release notes](CHANGELOG.history.md)" not in old:
             raise SystemExit("No published changelog heading found; review migration")
