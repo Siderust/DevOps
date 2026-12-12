@@ -62,7 +62,7 @@ check_pr() {
     jq -n --arg base "$1" --arg head "$2" --arg title "$3" --arg body "$4" \
         '{state:"open",title:$title,body:$body,base:{ref:"main",sha:$base},head:{sha:$head}}' > "$scratch/pr.json"
     shift 4
-    bash "$tools/scripts/check-governance.sh" "$scratch/pr.json" "$tools/governance/policy.json" main "$@"
+    bash "$tools/scripts/check-governance.sh" "$scratch/pr.json" "${policy:-$tools/governance/policy.json}" main "$@"
 }
 
 check_pr "$base" "$good" 'feat: add an option' "$body"
@@ -97,6 +97,22 @@ tip=$(git rev-parse HEAD)
 reject check_pr "$base" "$tip" 'fix: switch the option' "$body"
 check_pr "$base" "$tip" 'fix: switch the option' "$breaking_body"
 
+# Unversioned policy checks normal PRs without consulting a local template.
+(
+    policy="$scratch/unversioned.json"
+    printf '{"changelog":null,"version_fields":[]}\n' > "$policy"
+    check_pr "$base" "$good" 'docs: document usage' "$body"
+    reject check_pr "$base" "$good" 'docs: document usage' '## Summary'
+    reject check_pr "$base" "$bad" 'docs: document usage' "$body"
+    reject check_pr "$base" "$good" 'chore(release): 1.0.0' "$body"
+    git commit -qm 'chore(release): 1.0.0' --allow-empty
+    unversioned_release=$(git rev-parse HEAD)
+    reject check_pr "$tip" "$unversioned_release" 'docs: hide a release commit' "$body"
+    printf '{"version_fields":[]}\n' > "$policy"
+    reject check_pr "$base" "$good" 'docs: document usage' "$body"
+)
+git switch --quiet --detach "$tip"
+
 # Validate an actual release exclusively from its parent, without Cargo.
 cz bump --yes --check-consistency
 release=$(git rev-parse HEAD)
@@ -117,15 +133,11 @@ jq -e '.repository.allow_merge_commit and (.repository.allow_squash_merge | not)
     (.rulesets[1].bypass_actors[0].bypass_mode == "pull_request")' "$scratch/rules.json" >/dev/null
 reject bash "$tools/scripts/render-rulesets.sh" "$tools/governance/required-checks.json" 101 101 103 104
 
-# A trusted source must provide both the exact gitlink and the canonical template.
+# A trusted source must provide the exact gitlink, independently of community templates.
 git init --quiet --initial-branch=main "$scratch/shared"
-mkdir -p "$scratch/shared/.github"
-cp "$tools/.github/pull_request_template.md" "$scratch/shared/.github/"
-git -C "$scratch/shared" add .
-git -C "$scratch/shared" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm 'docs: add template'
+git -C "$scratch/shared" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit --allow-empty -qm 'ci: provide shared tooling'
 git switch --quiet --detach "$good"
 git -c protocol.file.allow=always submodule add --quiet "$scratch/shared" .github/devops
-cp "$tools/.github/pull_request_template.md" .github/
 shared_sha=$(git -C "$scratch/shared" rev-parse HEAD)
 mkdir -p .github/workflows
 printf '    uses: %s/.github/workflows/governance-shared.yml@%s\n' "$scratch/shared" "$shared_sha" > .github/workflows/governance.yml

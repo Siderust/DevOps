@@ -43,10 +43,3 @@ else
     git -C "$scratch" fetch --quiet --no-tags -- "$url" "$oid"
     [[ "$(git -C "$scratch" rev-parse FETCH_HEAD)" == "$oid" ]]
 fi
-if ! cmp <(git show "$revision:.github/pull_request_template.md") \
-    <(git -C "$scratch" show "$oid:.github/pull_request_template.md"); then
-    echo "Regenerate the PR template from the pinned DevOps revision." >&2
-    exit 1
-fi
-git cat-file -e "$revision:.github/pull_request_template.md"
-git -C "$scratch" cat-file -e "$oid:.github/pull_request_template.md"

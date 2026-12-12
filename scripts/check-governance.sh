@@ -87,6 +87,16 @@ jq -r '.body // ""' "$pr" | awk -v breaking="$breaking" '
     }
 '
 
+fields=$(jq -cer '.version_fields | select(type == "array")' "$policy")
+# Require an explicit null and no protected version fields for unversioned consumers.
+if jq -e 'has("changelog") and .changelog == null and .version_fields == []' "$policy" >/dev/null; then
+    if [[ "$title" == 'chore(release): '* ]] || grep -q '^chore(release): ' <<< "$subjects"; then
+        fail "Release PRs and release commits are unavailable for this unversioned repository."
+    fi
+    printf 'Governance passed for %s against %s.\n' "$head" "$base"
+    exit 0
+fi
+
 changelog=$(jq -er '.changelog | select(type == "string" and length > 0)' "$policy")
 if [[ "$title" == 'chore(release): '* ]]; then
     [[ "$title" == "$(git show -s --format=%s "$head")" ]] ||
@@ -104,7 +114,6 @@ if ! git diff --quiet "$base_of_changes" "$head" -- ":(literal)$changelog"; then
     fi
 fi
 
-fields=$(jq -cer '.version_fields | select(type == "array")' "$policy")
 while IFS= read -r field; do
     file=$(jq -er '.file | select(type == "string" and length > 0)' <<< "$field")
     pattern=$(jq -er '.pattern | select(type == "string" and length > 0)' <<< "$field")
