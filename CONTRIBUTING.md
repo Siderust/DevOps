@@ -33,3 +33,5 @@ curl -fsSL https://pypi.org/pypi/commitizen/4.20.1/json |
 ```
 
 Review wheel provenance and dependency changes, append each permitted digest as `--hash=sha256:...`, then run `bash tests/install.sh` and the release suite with the locked installer. The installer uses hash checking and excludes source builds. The composite action pins the runtime patch and setup action by SHA. When changing the runtime, verify wheel availability for both documented architectures.
+
+See the [shared governance policy](docs/governance.md) for commit and PR requirements, local hooks, release PRs, and integration. Repository administrators should use the [activation guide](docs/governance-protection.md).

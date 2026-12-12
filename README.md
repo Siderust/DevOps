@@ -108,3 +108,5 @@ PR workflows use read-only checkout and pinned tooling without publication crede
 - An unexpected bump or changelog diff usually indicates changed history, a moved base, a different toolchain, or a release commit made outside UTC. Update the preparation branch and regenerate using the pinned tools. Prior entries should be recognized by Commitizen's configured tag formats.
 - If Cargo reports an unlocked fixture, check that its manifest is listed in the hook and rehearsal. Resolve any intentional dependency changes in their own reviewed commit before preparing a release.
 - If Cargo reports a package already exists, confirm the prior upload in crates.io before retrying. Pass an explicit set of still-unpublished packages when recovering from a partial upload. A registry can limit how many new package versions are accepted in a short period.
+
+See the [governance policy](docs/governance.md) and [repository protections](docs/governance-protection.md) to adopt mandatory checks.

@@ -8,8 +8,13 @@ fail() {
     exit 1
 }
 
+governed=false
+if [[ "${1:-}" == --governed ]]; then
+    governed=true
+    shift
+fi
 if (( $# < 3 )); then
-    echo "Usage: $0 BASE HEAD CHANGELOG [FIXTURE_MANIFEST ...]" >&2
+    echo "Usage: $0 [--governed] BASE HEAD CHANGELOG [FIXTURE_MANIFEST ...]" >&2
     exit 2
 fi
 base=$(git rev-parse --verify --end-of-options "$1^{commit}")
@@ -32,6 +37,7 @@ git config core.hooksPath /dev/null
 git checkout --quiet --detach "$base"
 previous=(cz)
 if [[ ! -f .cz.toml ]]; then
+    ! "$governed" || fail "Governed replay requires an adopted base Commitizen configuration."
     # First adoption: read the base Cargo version with the proposed configuration.
     git show "$head:.cz.toml" > "$scratch/consumer.cz.toml"
     previous=(cz --config "$scratch/consumer.cz.toml")
@@ -56,11 +62,19 @@ if [[ -s "$scratch/tags" ]]; then
         fail "The latest changelog entry must be [$previous_version]."
 fi
 
-git checkout --quiet --detach "$head"
-version=$(cz version --project)
-tag=$(cz version --project --tag)
 prepared=false
-if [[ "$version" != "$previous_version" ]]; then
+if "$governed"; then
+    [[ "$(git show -s --format=%P "$head")" == "$base" ]] ||
+        fail "A governed release must consist of one Commitizen commit on the exact approved base."
+    prepared=true
+    git show "$head:$changelog" > "$scratch/proposed-changelog"
+    release_date=$(date --utc -d "@$(git show -s --format=%at "$head")" +%F)
+else
+    git checkout --quiet --detach "$head"
+    version=$(cz version --project)
+    tag=$(cz version --project --tag)
+fi
+if ! "$governed" && [[ "$version" != "$previous_version" ]]; then
     prepared=true
     test "$(git rev-list --parents -n 1 "$head" | wc -w)" -eq 2 ||
         fail "The prepared release must have exactly one parent."
@@ -119,8 +133,10 @@ else
 fi
 
 if "$prepared"; then
-    [[ "$new_version" == "$version" && "$new_tag" == "$tag" ]] ||
-        fail "Commitizen reproduced $new_tag instead of the proposed $tag."
+    if ! "$governed"; then
+        [[ "$new_version" == "$version" && "$new_tag" == "$tag" ]] ||
+            fail "Commitizen reproduced $new_tag instead of the proposed $tag."
+    fi
     test "$(git show -s --format=%B HEAD)" = "$(git show -s --format=%B "$head")"
     git diff --exit-code HEAD "$head" -- . ":(exclude,literal)$changelog"
     # The release commit records the original UTC date, independently of replay time.
@@ -128,8 +144,10 @@ if "$prepared"; then
         diff -u "$scratch/proposed-changelog" -
 fi
 
-cargo metadata --locked --format-version 1 >/dev/null
-for manifest in "$@"; do
-    cargo metadata --locked --format-version 1 --manifest-path "$manifest" >/dev/null
-done
+if ! "$governed"; then
+    cargo metadata --locked --format-version 1 >/dev/null
+    for manifest in "$@"; do
+        cargo metadata --locked --format-version 1 --manifest-path "$manifest" >/dev/null
+    done
+fi
 test -z "$(git status --porcelain)"

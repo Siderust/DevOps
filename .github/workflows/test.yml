@@ -26,3 +26,4 @@ jobs:
         run: bash scripts/check-pr-title.sh "$PR_TITLE"
       - run: bash tests/release.sh
       - run: bash tests/install.sh
+      - run: bash tests/governance.sh

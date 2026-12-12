@@ -1,0 +1,10 @@
+# Bootstrap owner. Assign a write-enabled maintainer team before enabling required owner review.
+/.github/ @VPRamon
+/.cz.toml @VPRamon
+/governance/ @VPRamon
+/actions/ @VPRamon
+/scripts/ @VPRamon
+/hooks/ @VPRamon
+/templates/ @VPRamon
+/requirements-commitizen.txt @VPRamon
+/tests/ @VPRamon
