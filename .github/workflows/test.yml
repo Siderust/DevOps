@@ -27,5 +27,6 @@ jobs:
       - run: bash tests/release.sh
       - run: bash tests/publication-workflow.sh
       - run: bash tests/github-release.sh
+      - run: bash tests/release-metadata.sh
       - run: bash tests/install.sh
       - run: bash tests/governance.sh

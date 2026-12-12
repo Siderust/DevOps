@@ -98,7 +98,7 @@ def preserve_history():
     match = heading.search(generated)
     if match is None:
         raise SystemExit("Commitizen did not generate the new version heading")
-    previous = subprocess.run(["git", "show", "HEAD:CHANGELOG.md"], text=True, capture_output=True)
+    previous = subprocess.run(["git", "show", f"HEAD:{path}"], text=True, capture_output=True)
     if previous.returncode:
         # No earlier changelog exists; keep the Commitizen-generated file.
         return
