@@ -38,8 +38,13 @@ git checkout --quiet --detach "$base"
 previous=(cz)
 if [[ ! -f .cz.toml ]]; then
     ! "$governed" || fail "Governed replay requires an adopted base Commitizen configuration."
-    # First adoption: read the base Cargo version with the proposed configuration.
-    git show "$head:.cz.toml" > "$scratch/consumer.cz.toml"
+    # A prepared release may carry its new version in the configuration.
+    config_commit=$head
+    if [[ "$(git show -s --format=%s "$head")" == 'chore(release): '* ]] &&
+        git cat-file -e "$head^:.cz.toml" 2>/dev/null; then
+        config_commit="$head^"
+    fi
+    git show "$config_commit:.cz.toml" > "$scratch/consumer.cz.toml"
     previous=(cz --config "$scratch/consumer.cz.toml")
 fi
 previous_version=$("${previous[@]}" version --project)
