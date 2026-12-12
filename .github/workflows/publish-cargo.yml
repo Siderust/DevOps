@@ -24,6 +24,14 @@ on:
       pending-packages:
         type: string
         default: ''
+      check-ffi:
+        description: FFI crate to validate when selected
+        type: string
+        default: ''
+      verify-only:
+        description: Verify packages without uploading
+        type: boolean
+        default: false
     secrets:
       CRATES_IO_TOKEN:
         description: Token supplied by the protected publication environment
@@ -133,6 +141,25 @@ jobs:
         uses: ./.github/devops/actions/setup-commitizen
       - &rust
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Validate selected FFI crate
+        if: inputs.check-ffi != '' && contains(format(' {0} ', steps.release.outputs.packages), format(' {0} ', inputs.check-ffi))
+        env:
+          FFI_PACKAGE: ${{ inputs.check-ffi }}
+        run: |
+          set -euo pipefail
+          manifest=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er --arg name "$FFI_PACKAGE" '.packages[] | select(.name == $name) | .manifest_path')
+          source_dir="$(dirname "$manifest")/src"
+          test -d "$source_dir"
+          status=0
+          grep -rFn 'TODO: justify soundness' "$source_dir" || status=$?
+          if [[ "$status" == 0 ]]; then
+            echo "Resolve the outstanding FFI soundness rationales before publication." >&2
+          fi
+          test "$status" == 1
+          rustup component add clippy --toolchain "$RUSTUP_TOOLCHAIN"
+          cargo test --locked -p "$FFI_PACKAGE" --all-features
+          cargo clippy --locked -p "$FFI_PACKAGE" -- -D warnings
       - name: Verify release packages
         env:
           PACKAGES: ${{ steps.release.outputs.packages }}
@@ -150,7 +177,7 @@ jobs:
             dry-run) args+=(--dry-run) ;;
             publish)
               if [[ -z "${CARGO_REGISTRY_TOKEN:-}" || "$CARGO_REGISTRY_TOKEN" == environment-only ]]; then
-                echo "Configure CRATES_IO_TOKEN in the protected publication environment." >&2
+                echo "Configure CRATES_IO_TOKEN for Cargo publication." >&2
                 exit 1
               fi
               ;;
@@ -161,6 +188,7 @@ jobs:
   publish:
     name: cargo publish
     needs: verify
+    if: '!inputs.verify-only'
     runs-on: ubuntu-24.04
     environment: ${{ inputs.publication-environment }}
     steps:
