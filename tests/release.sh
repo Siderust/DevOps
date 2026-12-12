@@ -70,6 +70,46 @@ initial_release() {
     git tag -a v1.0.0 -m 'Historical annotated tag'
 }
 
+start_consumer initial
+write_package . siderust-devops-initial-fixture 'version = "0.0.0"'
+printf '# Changelog\n\nNew releases appear below.\n' > CHANGELOG.md
+cp CHANGELOG.md "$scratch/initial-preamble"
+cat >> .cz.toml <<'TOML'
+major_version_zero = true
+pre_bump_hooks = ["bash .github/devops/scripts/sync-cargo-lockfiles.sh"]
+TOML
+mv .cz.toml "$scratch/initial-config"
+mv CHANGELOG.md "$scratch/initial-changelog"
+cargo generate-lockfile
+git add .
+git commit -qm 'feat: create an untagged package'
+adoption_base=$(git rev-parse HEAD)
+mv "$scratch/initial-config" .cz.toml
+mv "$scratch/initial-changelog" CHANGELOG.md
+git add .
+git commit -qm 'ci: adopt Commitizen and seed the changelog'
+bash "$devops/scripts/check-release.sh" "$adoption_base" HEAD CHANGELOG.md
+base=$(git rev-parse HEAD)
+git tag unrelated
+expect_failure bash "$devops/scripts/check-release.sh" "$base" HEAD CHANGELOG.md
+git tag -d unrelated
+sed -i '$a\
+## [0.0.0] - 2020-01-02' CHANGELOG.md
+git add CHANGELOG.md
+git commit -qm 'test: simulate a heading without a release tag'
+expect_failure bash "$devops/scripts/check-release.sh" HEAD HEAD CHANGELOG.md
+git reset --hard "$base"
+git commit -qm 'feat!: introduce the first interface' --allow-empty
+cz bump --yes --check-consistency
+test "$(cz version --project)" = 0.1.0
+git tag -d v0.1.0
+sed -Ei '0,/^## \[0\.1\.0\] - /s/^## \[0\.1\.0\] - .*/## [0.1.0] - 2020-01-02/' CHANGELOG.md
+git add CHANGELOG.md
+git commit --amend --no-edit --date=2020-01-02T12:00:00Z --quiet
+bash "$devops/scripts/check-release.sh" "$base" HEAD CHANGELOG.md
+head -c "$(wc -c < "$scratch/initial-preamble")" CHANGELOG.md | cmp "$scratch/initial-preamble" -
+test -z "$(git tag --list)"
+
 start_consumer single
 write_package . siderust-devops-single-fixture 'version = "1.0.0"'
 echo 'pre_bump_hooks = ["bash .github/devops/scripts/sync-cargo-lockfiles.sh"]' >> .cz.toml
@@ -159,9 +199,88 @@ expect_failure bash "$devops/scripts/publish-cargo.sh" v2.0.0 refs/heads/main --
 bash "$devops/scripts/publish-cargo.sh" v2.0.0 refs/heads/main --exclude siderust-devops-top-fixture --check
 bash "$devops/scripts/publish-cargo.sh" v2.0.0 refs/heads/main --dry-run
 
+publisher="$devops/scripts/publish-cargo.sh"
+leaf=siderust-devops-leaf-fixture
+top=siderust-devops-top-fixture
+private=siderust-devops-private-fixture
+
+# Model a registry accepting the leaf before rejecting the top. Real Cargo
+# metadata still validates the workspace. The fake upload never uses a network.
+mkdir "$scratch/mock-bin"
+export REAL_CARGO CARGO_CALLS
+REAL_CARGO=$(command -v cargo)
+CARGO_CALLS="$scratch/cargo-calls"
+cat > "$scratch/mock-bin/cargo" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" != publish ]]; then
+    exec "$REAL_CARGO" "$@"
+fi
+printf '%s\n' "$*" >> "$CARGO_CALLS"
+case " $* " in
+    *" --dry-run "*)
+        test -z "${CARGO_REGISTRY_TOKEN:-}${CARGO_REGISTRIES_CRATES_IO_TOKEN:-}"
+        ;;
+    *" -p siderust-devops-leaf-fixture "*)
+        printf 'Simulated partial registry publication\n' >&2
+        exit 42
+        ;;
+esac
+MOCK
+chmod +x "$scratch/mock-bin/cargo"
+(
+    export PATH="$scratch/mock-bin:$PATH"
+    : > "$CARGO_CALLS"
+    for flag in --package --exclude; do
+        expect_failure bash "$publisher" v2.0.0 refs/heads/main "$flag" nonexistent
+        expect_failure bash "$publisher" v2.0.0 refs/heads/main "$flag" "$leaf" "$flag" "$leaf"
+        expect_failure bash "$publisher" v2.0.0 refs/heads/main "$flag" --check
+    done
+    expect_failure bash "$publisher" v2.0.0 refs/heads/main --package "$top" --exclude "$top"
+    expect_failure bash "$publisher" v2.0.0 refs/heads/main --package "$top" --exclude "$leaf"
+    expect_failure bash "$publisher" v2.0.0 refs/heads/main --dry-run --check
+    expect_failure bash "$publisher" v2.0.0 refs/heads/main --dry-run --dry-run
+    expect_failure bash "$publisher" v2.0.0 refs/heads/main --exclude "$top" --exclude "$leaf"
+    expect_failure bash "$publisher" v2.0.0 refs/heads/main --package "$leaf" --package "$private"
+    test ! -s "$CARGO_CALLS"
+
+    original_tag=$(git rev-parse refs/tags/v2.0.0)
+    status=0
+    bash "$publisher" v2.0.0 refs/heads/main --package "$leaf" --package "$top" || status=$?
+    test "$status" -eq 42
+    CARGO_REGISTRY_TOKEN=simulation CARGO_REGISTRIES_CRATES_IO_TOKEN=simulation \
+        bash "$publisher" v2.0.0 refs/heads/main --package "$top" --dry-run
+    bash "$publisher" v2.0.0 refs/heads/main --package "$top"
+    cat > "$scratch/expected-calls" <<EXPECTED
+publish --locked --no-verify --registry crates-io -p $leaf -p $top
+publish --locked --dry-run --registry crates-io -p $top
+publish --locked --no-verify --registry crates-io -p $top
+EXPECTED
+    diff -u "$scratch/expected-calls" "$CARGO_CALLS"
+    test "$(git rev-parse refs/tags/v2.0.0)" = "$original_tag"
+)
+
 # A plausible version and heading cannot hide a change to the historical text.
 git tag -d v2.0.0
 sed -i 's/historical release/altered history/' CHANGELOG.md
 git add CHANGELOG.md
 git commit --amend --no-edit --quiet
 expect_failure bash "$devops/scripts/check-release.sh" "$base" HEAD CHANGELOG.md fixture/Cargo.toml
+
+# A new submodule commit is adopted only when the consumer records the new pin.
+old_pin=$(git -C "$scratch/devops" rev-parse HEAD)
+printf 'Second reviewed revision\n' > "$scratch/devops/README.md"
+git -C "$scratch/devops" add README.md
+git -C "$scratch/devops" commit -qm 'docs: document the new shared revision'
+new_pin=$(git -C "$scratch/devops" rev-parse HEAD)
+git clone --quiet --recurse-submodules "$scratch/single" "$scratch/recursive"
+cd "$scratch/recursive"
+test "$(git -C .github/devops rev-parse HEAD)" = "$old_pin"
+git submodule update --init --recursive
+test "$(git -C .github/devops rev-parse HEAD)" = "$old_pin"
+git -C .github/devops checkout --quiet --detach "$new_pin"
+git add .github/devops
+git -c user.name='Upgrade test' -c user.email='upgrade@example.invalid' -c commit.gpgsign=false \
+    commit -qm 'ci: upgrade the reviewed shared pin'
+git clone --quiet --recurse-submodules "$PWD" "$scratch/upgraded"
+test "$(git -C "$scratch/upgraded/.github/devops" rev-parse HEAD)" = "$new_pin"

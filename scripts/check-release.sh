@@ -3,6 +3,11 @@
 set -euo pipefail
 export TZ=UTC LC_ALL=C
 
+fail() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
 if (( $# < 3 )); then
     echo "Usage: $0 BASE HEAD CHANGELOG [FIXTURE_MANIFEST ...]" >&2
     exit 2
@@ -25,65 +30,102 @@ git config tag.gpgsign false
 git config core.hooksPath /dev/null
 
 git checkout --quiet --detach "$base"
-if [[ -f .cz.toml ]]; then
-    previous=(cz)
-else
+previous=(cz)
+if [[ ! -f .cz.toml ]]; then
     # First adoption: read the base Cargo version with the proposed configuration.
     git show "$head:.cz.toml" > "$scratch/consumer.cz.toml"
     previous=(cz --config "$scratch/consumer.cz.toml")
 fi
 previous_version=$("${previous[@]}" version --project)
 previous_tag=$("${previous[@]}" version --project --tag)
-git show "HEAD:$changelog" > "$scratch/previous-changelog"
+base_has_changelog=false
+if git cat-file -e "$base:$changelog"; then
+    base_has_changelog=true
+    git show "$base:$changelog" > "$scratch/base-changelog"
+fi
+
+git for-each-ref --format='%(objectname) %(refname)' refs/tags > "$scratch/tags"
+historical_heading=
+if [[ -s "$scratch/tags" ]]; then
+    git merge-base --is-ancestor "refs/tags/$previous_tag" "$base" ||
+        fail "Expected existing release tag $previous_tag on the base history. Fetch full history and tags."
+    "$base_has_changelog" || fail "A tagged release requires an existing changelog."
+    historical_heading=$(grep -m1 '^## \[' "$scratch/base-changelog") ||
+        fail "The changelog must start its release entries with [$previous_version]."
+    [[ "$historical_heading" == "## [$previous_version]" || "$historical_heading" == "## [$previous_version] - "* ]] ||
+        fail "The latest changelog entry must be [$previous_version]."
+fi
 
 git checkout --quiet --detach "$head"
 version=$(cz version --project)
 tag=$(cz version --project --tag)
-if [[ "$version" == "$previous_version" ]]; then
-    cmp "$changelog" "$scratch/previous-changelog"
-    git submodule update --init --recursive
-    git commit --quiet --allow-empty -m 'fix: release rehearsal only'
-else
-    test "$(git rev-list --parents -n 1 "$head" | wc -w)" -eq 2
+prepared=false
+if [[ "$version" != "$previous_version" ]]; then
+    prepared=true
+    test "$(git rev-list --parents -n 1 "$head" | wc -w)" -eq 2 ||
+        fail "The prepared release must have exactly one parent."
     parent=$(git rev-parse HEAD^)
-    git merge-base --is-ancestor "$base" "$parent"
+    git merge-base --is-ancestor "$base" "$parent" ||
+        fail "Prepare the release on top of the current base."
     git show "$head:$changelog" > "$scratch/proposed-changelog"
     release_date=$(date --utc -d "@$(git show -s --format=%at "$head")" +%F)
     git checkout --quiet --detach "$parent"
-    test "$(cz version --project)" = "$previous_version"
-    test "$(cz version --project --tag)" = "$previous_tag"
-    cmp "$changelog" "$scratch/previous-changelog"
-    git submodule update --init --recursive
 fi
 
-git merge-base --is-ancestor "refs/tags/$previous_tag" HEAD
-git for-each-ref --format='%(objectname) %(refname)' refs/tags > "$scratch/tags"
-cz bump --dry-run --check-consistency
+[[ "$(cz version --project)" == "$previous_version" && "$(cz version --project --tag)" == "$previous_tag" ]] ||
+    fail "The release source must use the base version and tag format."
+git show "HEAD:$changelog" > "$scratch/source-changelog" ||
+    fail "Commit a changelog preamble before preparing the first release."
+if "$base_has_changelog"; then
+    cmp "$changelog" "$scratch/base-changelog" ||
+        fail "The existing changelog must be preserved before Commitizen runs."
+fi
+if [[ -n "$historical_heading" ]]; then
+    git merge-base --is-ancestor "refs/tags/$previous_tag" HEAD ||
+        fail "The release source is missing the previous tagged release."
+elif grep -q '^## \[' "$changelog"; then
+    fail "An untagged project must start with a changelog preamble without bracketed release headings."
+fi
+
+git submodule update --init --recursive
+if ! "$prepared"; then
+    git commit --quiet --allow-empty -m 'fix: release rehearsal only'
+fi
+
+cz bump --yes --dry-run --check-consistency
 test -z "$(git status --porcelain)"
 git for-each-ref --format='%(objectname) %(refname)' refs/tags | diff -u "$scratch/tags" -
 
+before_date=$(date --utc +%F)
 cz bump --yes --check-consistency
 new_tag=$(cz version --project --tag)
-test "$new_tag" != "$previous_tag"
 new_version=$(cz version --project)
-test "$(grep -m1 '^## \[' "$changelog")" = "## [$new_version] - $(date --utc +%F)"
+[[ "$new_tag" != "$previous_tag" && "$new_version" != "$previous_version" ]] ||
+    fail "Commitizen must generate a new version and tag."
+new_heading=$(grep -nm1 '^## \[' "$changelog") || fail "Commitizen did not generate a release heading."
+heading_date=${new_heading##* - }
+[[ "${new_heading#*:}" == "## [$new_version] - $heading_date" &&
+    ( "$heading_date" == "$before_date" || "$heading_date" == "$(date --utc +%F)" ) ]] ||
+    fail "Commitizen generated an unexpected release heading."
 test "$(git rev-parse "refs/tags/$new_tag^{commit}")" = "$(git rev-parse HEAD)"
 git tag -d "$new_tag"
-historical_heading=$(grep -m1 '^## \[' "$scratch/previous-changelog")
-awk -v heading="$historical_heading" '$0 == heading { historical = 1 } historical' "$changelog" |
-    diff -u <(awk -v heading="$historical_heading" '$0 == heading { historical = 1 } historical' "$scratch/previous-changelog") -
 git for-each-ref --format='%(objectname) %(refname)' refs/tags | diff -u "$scratch/tags" -
 
-if [[ "$version" != "$previous_version" ]]; then
-    test "$new_version" = "$version"
-    test "$new_tag" = "$tag"
+if [[ -n "$historical_heading" ]]; then
+    awk -v heading="$historical_heading" '$0 == heading { historical = 1 } historical' "$changelog" |
+        diff -u <(awk -v heading="$historical_heading" '$0 == heading { historical = 1 } historical' "$scratch/source-changelog") -
+else
+    head -c "$(wc -c < "$scratch/source-changelog")" "$changelog" | cmp "$scratch/source-changelog" -
+fi
+
+if "$prepared"; then
+    [[ "$new_version" == "$version" && "$new_tag" == "$tag" ]] ||
+        fail "Commitizen reproduced $new_tag instead of the proposed $tag."
     test "$(git show -s --format=%B HEAD)" = "$(git show -s --format=%B "$head")"
     git diff --exit-code HEAD "$head" -- . ":(exclude,literal)$changelog"
-    # Commitizen dates the new entry using today's date. Substitute the original
-    # release commit's UTC date in the generated heading before comparing bytes.
-    today=$(date --utc +%F)
-    sed -E "0,/^## \\[.*\\] - $today\$/s/^(## \\[.*\\] - )$today\$/\\1$release_date/" \
-        "$changelog" | diff -u "$scratch/proposed-changelog" -
+    # The release commit records the original UTC date, independently of replay time.
+    sed "${new_heading%%:*}s/$heading_date\$/$release_date/" "$changelog" |
+        diff -u "$scratch/proposed-changelog" -
 fi
 
 cargo metadata --locked --format-version 1 >/dev/null

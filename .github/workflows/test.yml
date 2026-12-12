@@ -25,3 +25,4 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: bash scripts/check-pr-title.sh "$PR_TITLE"
       - run: bash tests/release.sh
+      - run: bash tests/install.sh

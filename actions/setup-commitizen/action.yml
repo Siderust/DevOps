@@ -10,5 +10,5 @@ runs:
       env:
         SETUP_ACTION_PATH: ${{ github.action_path }}
       run: |
-        bin=$(bash "$SETUP_ACTION_PATH/../../scripts/install-commitizen.sh" "$RUNNER_TEMP/siderust-commitizen")
+        bin=$(bash "$SETUP_ACTION_PATH/../../scripts/install-commitizen.sh" "$RUNNER_TEMP/siderust-commitizen-venv")
         printf '%s\n' "$bin" >> "$GITHUB_PATH"
