@@ -240,7 +240,9 @@ jobs:
             any(.[]; .type == "pull_request" and
               .parameters.allowed_merge_methods == ["merge"] and
               .parameters.require_code_owner_review and
-              .parameters.require_review_thread_resolution and
+              .parameters.required_review_thread_resolution and
+              .parameters.dismiss_stale_reviews_on_push and
+              .parameters.require_last_push_approval and
               .parameters.required_approving_review_count >= 1) and
             any(.[]; .type == "required_status_checks" and
               .parameters.strict_required_status_checks_policy and
