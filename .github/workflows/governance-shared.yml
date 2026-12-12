@@ -15,6 +15,9 @@ on:
       consumer-workflow:
         type: string
         default: ''
+      publication-workflow:
+        type: string
+        default: ''
       release-toolchain:
         type: string
         default: ''
@@ -74,6 +77,7 @@ jobs:
       POLICY_FILE: ${{ inputs.policy-file }}
       CANONICAL_SUBMODULE: ${{ inputs.canonical-submodule }}
       CONSUMER_WORKFLOW: ${{ inputs.consumer-workflow }}
+      PUBLICATION_WORKFLOW: ${{ inputs.publication-workflow }}
       RELEASE_TOOLCHAIN: ${{ inputs.release-toolchain }}
       PR_NUMBER: ${{ inputs.merge-pr || github.event.pull_request.number }}
       EVENT_HEAD: ${{ inputs.merge-head || github.event.pull_request.head.sha }}
@@ -118,7 +122,8 @@ jobs:
               [[ "$(git rev-parse "HEAD:$POLICY_PATH")" != "$(git rev-parse "$EVENT_HEAD:$POLICY_PATH")" ]]; then
               mode=reachable
             fi
-            bash "$POLICY_PATH/scripts/check-shared-pin.sh" "$EVENT_HEAD" "$POLICY_PATH" "$CANONICAL_SUBMODULE" "$mode" "$CONSUMER_WORKFLOW"
+            bash "$POLICY_PATH/scripts/check-shared-pin.sh" "$EVENT_HEAD" "$POLICY_PATH" "$CANONICAL_SUBMODULE" \
+              "$mode" "$CONSUMER_WORKFLOW" "$PUBLICATION_WORKFLOW"
           fi
           bin=$(bash "$POLICY_PATH/scripts/install-commitizen.sh" "$RUNNER_TEMP/governance-commitizen")
           export PATH="$bin:$PATH"

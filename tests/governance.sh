@@ -126,10 +126,18 @@ git -C "$scratch/shared" -c user.name=Fixture -c user.email=fixture@example.inva
 git switch --quiet --detach "$good"
 git -c protocol.file.allow=always submodule add --quiet "$scratch/shared" .github/devops
 cp "$tools/.github/pull_request_template.md" .github/
+shared_sha=$(git -C "$scratch/shared" rev-parse HEAD)
+mkdir -p .github/workflows
+printf '    uses: %s/.github/workflows/governance-shared.yml@%s\n' "$scratch/shared" "$shared_sha" > .github/workflows/governance.yml
+printf '    uses: %s/.github/workflows/publish-cargo.yml@%s\n' "$scratch/shared" "$shared_sha" > .github/workflows/publish.yml
 git add .
 git commit -qm 'ci: adopt reviewed shared tooling'
 pinned=$(git rev-parse HEAD)
 bash "$tools/scripts/check-shared-pin.sh" "$pinned" .github/devops "$scratch/shared" reachable
+bash "$tools/scripts/check-shared-pin.sh" "$pinned" .github/devops "$scratch/shared" reachable \
+    .github/workflows/governance.yml .github/workflows/publish.yml
+reject bash "$tools/scripts/check-shared-pin.sh" "$pinned" .github/devops "$scratch/shared" reachable \
+    .github/workflows/governance.yml .github/workflows/governance.yml
 reject bash "$tools/scripts/check-shared-pin.sh" "$good" .github/devops "$scratch/shared" reachable
 reject bash "$tools/scripts/check-shared-pin.sh" "$pinned" .github/devops "$scratch/alternate" reachable
 git update-index --cacheinfo 160000,0000000000000000000000000000000000000001,.github/devops

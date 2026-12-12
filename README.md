@@ -110,3 +110,11 @@ PR workflows use read-only checkout and pinned tooling without publication crede
 - If Cargo reports a package already exists, confirm the prior upload in crates.io before retrying. Pass an explicit set of still-unpublished packages when recovering from a partial upload. A registry can limit how many new package versions are accepted in a short period.
 
 See the [governance policy](docs/governance.md) and [repository protections](docs/governance-protection.md) to adopt mandatory checks.
+
+## Reusable Cargo publication
+
+Call `.github/workflows/publish-cargo.yml` at the same reviewed DevOps SHA as the consumer's `.github/devops` gitlink. Keep the tag push and manual recovery triggers in the consumer repository. Set the short release branch name, Rust toolchain, publication environment, space-separated package allowlist, and release tag. For manual recovery, also pass the original commit SHA and the pending packages. The shared workflow only accepts a v-prefixed release tag at an authorized commit.
+
+Create the publication environment in the calling repository. Allow only approved version tags and the protected release branch for recovery, require reviewer approval, and store the scoped registry token as the environment secret `CRATES_IO_TOKEN`. Pass `CRATES_IO_TOKEN: environment-only` in the caller's `secrets` mapping. The literal is a placeholder for GitHub's named secret binding. The environment value overrides it in the upload job, and an empty value or the placeholder fails closed. Keep registry credentials out of repository and organization secrets.
+
+Verification and upload run on separate runners. The upload job repeats authorization and matches the verified commit and package selection before loading tooling. Both jobs use the DevOps gitlink from the original release commit, including recovery dispatched from a newer release branch.
