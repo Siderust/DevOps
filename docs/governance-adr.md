@@ -16,4 +16,6 @@ Protect release fields with trusted-base configuration and compare releases agai
 
 Branch and tag rules, App installations, environment restrictions and code ownership need separate activation after the bootstrap PRs. Preview runs are deliberately distinct from the blocking App status. GitHub does not offer a conditional merge on PR metadata or base SHA. Strict up-to-date checks and a live metadata reread immediately before merge limit this window. A title edit cannot change the validated title explicitly sent to the merge API. A description-only edit may still race the API call. GitHub administrators with ruleset-editing authority can change the controls. Control that authority through organization membership and audit logs.
 
+A preview can initialize the canonical changelog preamble and previously absent version files on a base with neither an adopted policy nor Commitizen configuration. Trusted validation has no bootstrap switch.
+
 The initial Qtty PR predates the policy. To bootstrap without rewriting its review branch or putting the known invalid commit on main, use a one-time approved squash of Qtty #60 with its validated Conventional Commit title after DevOps #1 lands preserving the DevOps pin. Activate merge-only protection after that bootstrap. The validator has no legacy-commit bypass.

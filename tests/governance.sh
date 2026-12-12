@@ -61,7 +61,8 @@ breaking_body=${breaking_body/None./Use the replacement option in the next check
 check_pr() {
     jq -n --arg base "$1" --arg head "$2" --arg title "$3" --arg body "$4" \
         '{state:"open",title:$title,body:$body,base:{ref:"main",sha:$base},head:{sha:$head}}' > "$scratch/pr.json"
-    bash "$tools/scripts/check-governance.sh" "$scratch/pr.json" "$tools/governance/policy.json" main
+    shift 4
+    bash "$tools/scripts/check-governance.sh" "$scratch/pr.json" "$tools/governance/policy.json" main "$@"
 }
 
 check_pr "$base" "$good" 'feat: add an option' "$body"
@@ -153,3 +154,22 @@ for change in '.title = "fix: edit the title"' '.body = ""' '.draft = true' \
     actual=$(jq "$change" "$scratch/pr.json" | jq -cS "$shape")
     test "$actual" != "$snapshot"
 done
+
+# Bootstrap preview allows only the canonical preamble on a base without governance.
+git init --quiet --initial-branch=main "$scratch/seed"
+cd "$scratch/seed"
+git config user.name Fixture
+git config user.email fixture@example.invalid
+git config commit.gpgsign false
+git commit --quiet --allow-empty -m 'Initial repository'
+seed_base=$(git rev-parse HEAD)
+cp "$tools/templates/changelog-preamble.md" CHANGELOG.md
+cp "$tools/.cz.toml" .cz.toml
+git add .
+git commit -qm 'ci: adopt governance'
+seed_head=$(git rev-parse HEAD)
+reject check_pr "$seed_base" "$seed_head" 'ci: adopt governance' "$body"
+check_pr "$seed_base" "$seed_head" 'ci: adopt governance' "$body" --bootstrap-preview
+printf '\n## [9.9.9] - 2000-01-01\n' >> CHANGELOG.md
+git commit -qam 'docs: inject a fake release'
+reject check_pr "$seed_base" "$(git rev-parse HEAD)" 'ci: adopt governance' "$body" --bootstrap-preview

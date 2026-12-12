@@ -4,8 +4,8 @@ set -euo pipefail
 export LC_ALL=C
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-if (( $# != 3 )); then
-    echo "Usage: $0 PR_JSON POLICY_JSON DEFAULT_BRANCH" >&2
+if (( $# < 3 || $# > 4 )) || [[ "${4:---bootstrap-preview}" != --bootstrap-preview ]]; then
+    echo "Usage: $0 PR_JSON POLICY_JSON DEFAULT_BRANCH [--bootstrap-preview]" >&2
     exit 2
 fi
 pr=$1
@@ -21,6 +21,11 @@ git cat-file -e "$base^{commit}"
 git cat-file -e "$head^{commit}"
 base_of_changes=$(git merge-base "$base" "$head")
 [[ "$base_of_changes" != "$head" ]] || fail "No new commits in the proposed PR."
+bootstrap=false
+if (( $# == 4 )) && ! git cat-file -e "$base:$policy" 2>/dev/null &&
+    ! git cat-file -e "$base:.cz.toml" 2>/dev/null; then
+    bootstrap=true
+fi
 
 bash "$scripts/check-commits.sh" --title "$title"
 bash "$scripts/check-commits.sh" --range "$base..$head"
@@ -92,16 +97,22 @@ fi
 if grep -q '^chore(release): ' <<< "$subjects"; then
     fail "A Commitizen release commit requires a dedicated release PR."
 fi
-git diff --quiet "$base_of_changes" "$head" -- ":(literal)$changelog" ||
-    fail "Only a Commitizen release PR may change $changelog."
+if ! git diff --quiet "$base_of_changes" "$head" -- ":(literal)$changelog"; then
+    if ! "$bootstrap" || git cat-file -e "$base_of_changes:$changelog" 2>/dev/null ||
+        ! git show "$head:$changelog" | cmp - "$scripts/../templates/changelog-preamble.md"; then
+        fail "Only a Commitizen release PR may change $changelog."
+    fi
+fi
 
 fields=$(jq -cer '.version_fields | select(type == "array")' "$policy")
 while IFS= read -r field; do
     file=$(jq -er '.file | select(type == "string" and length > 0)' <<< "$field")
     pattern=$(jq -er '.pattern | select(type == "string" and length > 0)' <<< "$field")
-    for revision in "$base_of_changes" "$head"; do
-        git cat-file -e "$revision:$file" || fail "Missing protected version file $file."
-    done
+    git cat-file -e "$head:$file" || fail "Missing protected version file $file."
+    if ! git cat-file -e "$base_of_changes:$file" 2>/dev/null; then
+        "$bootstrap" || fail "Missing protected base version file $file."
+        continue
+    fi
     old=$(git show "$base_of_changes:$file" | awk -v pattern="$pattern" '$0 ~ pattern')
     new=$(git show "$head:$file" | awk -v pattern="$pattern" '$0 ~ pattern')
     [[ "$old" == "$new" ]] || fail "Only a Commitizen release PR may change the version fields in $file."

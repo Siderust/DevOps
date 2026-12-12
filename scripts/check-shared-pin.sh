@@ -2,14 +2,15 @@
 # Verify a fixed public submodule source and test the recorded object.
 set -euo pipefail
 
-if (( $# != 4 )); then
-    echo "Usage: $0 REVISION PATH CANONICAL_URL MODE" >&2
+if (( $# < 4 || $# > 5 )); then
+    echo "Usage: $0 REVISION PATH CANONICAL_URL MODE [WORKFLOW_FILE]" >&2
     exit 2
 fi
 revision=$1
 path=$2
 url=$3
 mode=$4
+workflow=${5:-}
 [[ "$mode" == reachable || "$mode" == available ]]
 entry=$(git ls-tree "$revision" -- "${path}")
 read -r permissions type oid _ <<< "$entry"
@@ -18,6 +19,14 @@ if [[ "$permissions" != 160000 || "$type" != commit || ! "$oid" =~ ^[0-9a-f]{40}
     [[ "$(git config --blob "$revision:.gitmodules" --get "submodule.$path.url")" != "$url" ]]; then
     echo "Expected a gitlink at $path using $url." >&2
     exit 1
+fi
+if [[ -n "$workflow" ]]; then
+    repository=${url#https://github.com/}
+    expected="uses: ${repository%.git}/.github/workflows/governance-shared.yml@$oid"
+    if ! git show "$revision:$workflow" | sed -E 's/^[[:space:]]*//' | grep -Fx "$expected" >/dev/null; then
+        echo "$workflow must call the shared workflow at the same SHA as the gitlink." >&2
+        exit 1
+    fi
 fi
 
 scratch=$(mktemp -d)
