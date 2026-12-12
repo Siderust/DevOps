@@ -2,6 +2,11 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.1.2] - 2026-12-12
+### Fix
+- **release**: automate GitHub releases and manual FFI checks
+- **release**: automate GitHub releases and manual FFI checks
+
 ## [0.1.1] - 2026-12-12
 ### Fix
 - **release**: read the pre-bump version during adoption (#3)
