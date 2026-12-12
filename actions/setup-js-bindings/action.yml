@@ -1,0 +1,26 @@
+name: Set up JavaScript binding CI
+description: Install Node, stable Rust, and the repository's binding dependencies
+inputs:
+  node-version:
+    description: Node.js version
+    required: true
+  node-workspace:
+    description: Directory containing the Node package lockfile
+    required: true
+  cargo-target:
+    description: Rust cache target directory
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: ${{ inputs.node-workspace }}/package-lock.json
+    - uses: dtolnay/rust-toolchain@stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ${{ inputs.node-workspace }} -> ${{ inputs.cargo-target }}
+    - run: ./scripts/ci.sh install
+      shell: bash
