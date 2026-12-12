@@ -2,6 +2,11 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.1.5] - 2026-12-12
+### Fix
+- **release**: preserve the configured changelog source
+- **release**: preserve the configured changelog source
+
 ## [0.1.4] - 2026-12-12
 ### Fix
 - **release**: replay tags that predate the changelog
