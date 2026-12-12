@@ -1,0 +1,191 @@
+name: Publish Cargo release
+
+on:
+  workflow_call:
+    inputs:
+      release-branch:
+        type: string
+        required: true
+      rust-toolchain:
+        type: string
+        required: true
+      publication-environment:
+        type: string
+        required: true
+      allowed-packages:
+        type: string
+        required: true
+      release-tag:
+        type: string
+        required: true
+      recovery-commit:
+        type: string
+        default: ''
+      pending-packages:
+        type: string
+        default: ''
+    secrets:
+      CRATES_IO_TOKEN:
+        description: Token supplied by the protected publication environment
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-io-${{ inputs.release-tag }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_BRANCH: ${{ inputs.release-branch }}
+  RELEASE_TAG: ${{ inputs.release-tag }}
+  EXPECTED_RELEASE_COMMIT: ${{ inputs.recovery-commit }}
+  PENDING_PACKAGES: ${{ inputs.pending-packages }}
+  ALLOWED_PACKAGES: ${{ inputs.allowed-packages }}
+  PUBLICATION_ENVIRONMENT: ${{ inputs.publication-environment }}
+  RUSTUP_TOOLCHAIN: ${{ inputs.rust-toolchain }}
+
+jobs:
+  verify:
+    name: Verify cargo publish
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+      packages: ${{ steps.release.outputs.packages }}
+    steps:
+      - &checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &authorize
+        name: Authorize tagged checkout
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+          [[ -n "$PUBLICATION_ENVIRONMENT" && -n "$RUSTUP_TOOLCHAIN" ]] ||
+            fail "Set the publication environment and Rust toolchain."
+          git check-ref-format "refs/heads/$RELEASE_BRANCH" ||
+            fail "Supply the short name of the authorized release branch."
+          [[ "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z.+-]*$ ]] &&
+            git check-ref-format "refs/tags/$RELEASE_TAG" ||
+            fail "Supply an existing v-prefixed release tag."
+          release_commit=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          git merge-base --is-ancestor "$release_commit" "refs/remotes/origin/$RELEASE_BRANCH" ||
+            fail "The tagged release commit must be reachable from origin/$RELEASE_BRANCH."
+
+          package_list='^[[:blank:]]*[A-Za-z0-9_][A-Za-z0-9_-]*([[:blank:]]+[A-Za-z0-9_][A-Za-z0-9_-]*)*[[:blank:]]*$'
+          [[ "$ALLOWED_PACKAGES" =~ $package_list ]] ||
+            fail "Supply an allowlist of space-separated Cargo package names."
+          read -r -a automatic <<< "$ALLOWED_PACKAGES"
+          declare -A allowed=() seen=()
+          for package in "${automatic[@]}"; do
+            [[ ! -v allowed[$package] ]] || fail "Duplicate package in allowlist: $package."
+            allowed[$package]=1
+          done
+
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" &&
+                "$release_commit" == "$(git rev-parse --verify "$GITHUB_SHA^{commit}")" ]] ||
+                fail "The tag must match the triggering ref and commit."
+              [[ -z "$EXPECTED_RELEASE_COMMIT" && -z "$PENDING_PACKAGES" ]] ||
+                fail "Recovery inputs require a manual run."
+              selection=("${automatic[@]}")
+              ;;
+            workflow_dispatch)
+              [[ "$GITHUB_REF" == "refs/heads/$RELEASE_BRANCH" ]] ||
+                fail "Dispatch recovery from $RELEASE_BRANCH."
+              [[ "$EXPECTED_RELEASE_COMMIT" == "$release_commit" ]] ||
+                fail "The original release commit SHA must match the release tag."
+              [[ "$PENDING_PACKAGES" =~ $package_list ]] ||
+                fail "Supply space-separated package names for recovery."
+              read -r -a selection <<< "$PENDING_PACKAGES"
+              for package in "${selection[@]}"; do
+                [[ -v allowed[$package] ]] || fail "This workflow cannot publish $package."
+                [[ ! -v seen[$package] ]] || fail "Duplicate package in recovery selection: $package."
+                seen[$package]=1
+              done
+              ;;
+            *) fail "Publication requires a tag push or a manual recovery run." ;;
+          esac
+
+          printf 'Authorized release %s at commit %s\n' "$RELEASE_TAG" "$release_commit"
+          git checkout --detach "$release_commit"
+          printf 'commit=%s\npackages=%s\n' "$release_commit" "${selection[*]}" >> "$GITHUB_OUTPUT"
+      - &submodules
+        name: Load DevOps at the tagged pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          entry=$(git ls-tree HEAD -- .github/devops)
+          read -r mode type pin _ <<< "$entry"
+          [[ "$mode" == 160000 && "$type" == commit && "$pin" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git config --blob HEAD:.gitmodules --get submodule..github/devops.path)" == .github/devops ]]
+          [[ "$(git config --blob HEAD:.gitmodules --get submodule..github/devops.url)" == https://github.com/Siderust/DevOps.git ]]
+          git -c protocol.file.allow=never submodule update --init -- .github/devops
+          [[ "$(git -C .github/devops rev-parse HEAD)" == "$pin" ]]
+      - &commitizen
+        uses: ./.github/devops/actions/setup-commitizen
+      - &rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Verify release packages
+        env:
+          PACKAGES: ${{ steps.release.outputs.packages }}
+          MODE: dry-run
+        shell: bash
+        run: &publish_command |
+          set -euo pipefail
+          read -r -a selected <<< "$PACKAGES"
+          (( ${#selected[@]} ))
+          args=()
+          for package in "${selected[@]}"; do
+            args+=(--package "$package")
+          done
+          case "$MODE" in
+            dry-run) args+=(--dry-run) ;;
+            publish)
+              if [[ -z "${CARGO_REGISTRY_TOKEN:-}" || "$CARGO_REGISTRY_TOKEN" == environment-only ]]; then
+                echo "Configure CRATES_IO_TOKEN in the protected publication environment." >&2
+                exit 1
+              fi
+              ;;
+            *) exit 2 ;;
+          esac
+          bash .github/devops/scripts/publish-cargo.sh "$RELEASE_TAG" "refs/remotes/origin/$RELEASE_BRANCH" "${args[@]}"
+
+  publish:
+    name: cargo publish
+    needs: verify
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.publication-environment }}
+    steps:
+      - *checkout
+      - *authorize
+      - name: Match the verified release
+        env:
+          VERIFIED_COMMIT: ${{ needs.verify.outputs.commit }}
+          VERIFIED_PACKAGES: ${{ needs.verify.outputs.packages }}
+          AUTHORIZED_COMMIT: ${{ steps.release.outputs.commit }}
+          AUTHORIZED_PACKAGES: ${{ steps.release.outputs.packages }}
+        shell: bash
+        run: |
+          if [[ -z "$VERIFIED_COMMIT" || "$VERIFIED_COMMIT" != "$AUTHORIZED_COMMIT" ||
+            -z "$VERIFIED_PACKAGES" || "$VERIFIED_PACKAGES" != "$AUTHORIZED_PACKAGES" ]]; then
+            echo "Upload requires the same commit and packages that passed verification." >&2
+            exit 1
+          fi
+      - *submodules
+      - *commitizen
+      - *rust
+      - name: Publish release packages
+        env:
+          PACKAGES: ${{ steps.release.outputs.packages }}
+          MODE: publish
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+        shell: bash
+        run: *publish_command

@@ -1,0 +1,10 @@
+# Maintainers review changes to shared release and governance controls.
+/.github/ @VPRamon
+/.cz.toml @VPRamon
+/governance/ @VPRamon
+/actions/ @VPRamon
+/scripts/ @VPRamon
+/hooks/ @VPRamon
+/templates/ @VPRamon
+/requirements-commitizen.txt @VPRamon
+/tests/ @VPRamon

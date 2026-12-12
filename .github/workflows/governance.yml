@@ -1,0 +1,34 @@
+name: Siderust governance
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
+  workflow_dispatch:
+    inputs:
+      merge_pr:
+        description: Approved PR number
+        required: true
+        type: string
+      merge_head:
+        description: Exact reviewed PR head SHA
+        required: true
+        type: string
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  governance:
+    uses: ./.github/workflows/governance-shared.yml
+    with:
+      policy-path: .
+      policy-file: governance/policy.json
+      merge-pr: ${{ inputs.merge_pr }}
+      merge-head: ${{ inputs.merge_head }}

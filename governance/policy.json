@@ -1,0 +1,6 @@
+{
+  "changelog": "CHANGELOG.md",
+  "version_fields": [
+    {"file": ".cz.toml", "pattern": "^version[[:space:]]*="}
+  ]
+}
