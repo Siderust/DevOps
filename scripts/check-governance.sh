@@ -101,7 +101,21 @@ changelog=$(jq -er '.changelog | select(type == "string" and length > 0)' "$poli
 if [[ "$title" == 'chore(release): '* ]]; then
     [[ "$title" == "$(git show -s --format=%s "$head")" ]] ||
         fail "Use the Commitizen release commit subject as the PR title."
-    bash "$scripts/check-release.sh" --governed "$base" "$head" "$changelog"
+    release_base=$base
+    if "$bootstrap" && ! git cat-file -e "$base:$changelog" 2>/dev/null; then
+        # A first-release preview may include the adoption commits.
+        release_base=$(git rev-parse "$head^")
+        git merge-base --is-ancestor "$base" "$release_base" ||
+            fail "Prepare the first release on top of the current base."
+        [[ -z "$(git tag --list)" ]] ||
+            fail "A first-release adoption requires an untagged repository."
+        git show "$release_base:$changelog" | cmp - "$scripts/../templates/changelog-preamble.md" ||
+            fail "Use the canonical changelog preamble before the first release."
+        if git log --format=%s "$base..$release_base" | grep '^chore(release): ' >/dev/null; then
+            fail "A first-release adoption can contain only one release commit."
+        fi
+    fi
+    bash "$scripts/check-release.sh" --governed "$release_base" "$head" "$changelog"
     exit
 fi
 if grep -q '^chore(release): ' <<< "$subjects"; then
