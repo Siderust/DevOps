@@ -126,11 +126,7 @@ if [[ "$title" == 'chore(release): '* ]]; then
             fail "A first-release adoption can contain only one release commit."
         fi
     fi
-    args=(--governed)
-    if jq -e '.allow_untagged_changelog_history == true' "$policy" >/dev/null; then
-        args+=(--allow-untagged-history)
-    fi
-    bash "$scripts/check-release.sh" "${args[@]}" "$release_base" "$head" "$changelog"
+    bash "$scripts/check-release.sh" --governed "$release_base" "$head" "$changelog"
     exit
 fi
 if grep -q '^chore(release): ' <<< "$subjects"; then
