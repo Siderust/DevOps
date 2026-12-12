@@ -2,6 +2,13 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.1.3] - 2026-12-12
+### Fix
+- **release**: share binding publication and metadata helpers
+- **release**: support the canonical first-release preamble
+- **release**: verify PyPI availability before finalizing GitHub
+- **release**: share binding publication and metadata helpers
+
 ## [0.1.2] - 2026-12-12
 ### Fix
 - **release**: automate GitHub releases and manual FFI checks
