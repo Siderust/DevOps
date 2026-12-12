@@ -2,6 +2,14 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.1.4] - 2026-12-12
+### Fix
+- **release**: replay tags that predate the changelog
+- **release**: support a separate changelog for untagged history
+- **ci**: share JavaScript binding setup
+- **governance**: support adopted release history and isolate commit audits
+- **release**: replay tags that predate the changelog
+
 ## [0.1.3] - 2026-12-12
 ### Fix
 - **release**: share binding publication and metadata helpers
