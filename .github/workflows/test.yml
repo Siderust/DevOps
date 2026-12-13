@@ -30,3 +30,4 @@ jobs:
       - run: bash tests/release-metadata.sh
       - run: bash tests/install.sh
       - run: bash tests/governance.sh
+      - run: bash tests/actions-policy.sh

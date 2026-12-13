@@ -4,6 +4,8 @@ The [ADR](governance-adr.md) explains the trust boundary. This baseline uses [re
 
 ## Provision and verify
 
+Use the [Actions policy procedure](governance-actions.md) to activate the trusted event after provisioning the Apps and protections below.
+
 1. Assign a visible, write-enabled maintainer team to the protected CODEOWNERS paths. Include independent reviewers so authors can obtain the required approvals.
 2. Land the approved shared tooling revision using a merge commit that preserves its SHA. Ensure the consumer pin is reachable from a durable remote ref before adoption. Review any repository-specific bootstrap exception as part of the rollout.
 3. Register two dedicated GitHub Apps installed only on the repositories they govern. The status App needs commit statuses write and metadata read. The separate merger needs contents write, pull requests read and metadata read. Keep key material out of repository and organization-wide secrets.
