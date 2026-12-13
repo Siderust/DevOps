@@ -51,7 +51,9 @@ jobs:
     name: Open governance status
     if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-24.04
-    environment: governance-status
+    environment:
+      name: governance-status
+      deployment: false
     steps:
       - name: Mint status-only App token
         id: app
@@ -150,7 +152,9 @@ jobs:
     needs: [pending, validate]
     if: always() && github.event_name == 'pull_request_target' && needs.pending.result == 'success'
     runs-on: ubuntu-24.04
-    environment: governance-status
+    environment:
+      name: governance-status
+      deployment: false
     steps:
       - name: Read current PR snapshot
         id: fresh
