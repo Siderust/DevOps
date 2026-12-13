@@ -14,6 +14,8 @@ Protect release fields with trusted-base configuration and compare releases agai
 
 Share Cargo release authorization and publication through a reusable workflow. Consumers retain their triggers and package allowlists. Verification runs without registry credentials on a separate runner from the protected upload job. Both jobs use the tooling recorded at the authorized release commit so that recovery reproduces the original release checkout.
 
+Use exact caller paths and repository IDs in the organization Actions event policy. GitHub retains its default public-repository event restriction outside those paths. Review the base caller, policy pin and protected environments before granting an exception. See [policy administration](governance-actions.md).
+
 ## Boundaries
 
 Blocking enforcement depends on effective branch and tag rules, App installations, environment restrictions, and code ownership. Preview runs provide feedback. Strict up-to-date checks and a live metadata reread immediately before merge narrow the window in which metadata or the base SHA can change. The merge API receives the exact validated title. A concurrent description edit can still race the API call. Restrict ruleset-editing authority through organization membership and audit logs.

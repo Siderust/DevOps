@@ -1,0 +1,18 @@
+{
+  "organization": "Siderust",
+  "targets": [
+    {
+      "workflow": ".github/workflows/commitizen.yml",
+      "repositories": {
+        "affn": 1120319224,
+        "qtty": 1133852554
+      }
+    },
+    {
+      "workflow": ".github/workflows/governance.yml",
+      "repositories": {
+        "DevOps": 1493770993
+      }
+    }
+  ]
+}
