@@ -11,7 +11,7 @@ python3 scripts/manage-governance.py --dry-run --repo Siderust/qtty
 python3 scripts/manage-governance.py --check --repo Siderust/qtty --admin
 ```
 
-Discovery enumerates organization repositories and reports renamed, missing, archived and unmanaged identities without changing GitHub. Check pins repository inspection to the current main SHA. It inspects governance caller presence, declared checks, CODEOWNERS presence and canonical DevOps pin consistency. The optional administrative audit reads environment, secret-name, App ID variable and branch-rule metadata. It does not retrieve secret values. Check exits with 2 for detected blockers or incomplete inspection. Administrative mode also exits with 2 until full enforcement verification is implemented; it cannot be used as an activation gate. Dry-run is an informational readiness report, **not an executable administrative plan**.
+Discovery enumerates organization repositories and reports renamed, missing, archived and unmanaged identities without changing GitHub. Check pins repository inspection to the current main SHA. It inspects governance caller presence, declared checks, CODEOWNERS presence and canonical DevOps pin consistency. The optional administrative audit reads environment, secret-name, App ID variable and branch-rule metadata. It does not retrieve secret values. Check exits with 2 for detected blockers or incomplete inspection. Administrative mode also exits with 2 until full enforcement verification is implemented; it cannot be used as an activation gate. Plain dry-run reports readiness. Use the provisioning guide to generate an executable administrative plan.
 
 Static detection does not prove that a YAML workflow is safe or that required CI names match successful check runs. Administrative checks are partial and do not establish App installation, App permissions, reviewer independence, inherited policies, or enforcement. The tool never declares a repository active. An administrator must review those properties and exercise real workflows. Follow [protection and activation](governance-protection.md) and [Actions policy administration](governance-actions.md) for existing administrative tools.
 
@@ -21,8 +21,10 @@ Start with DevOps, qtty and affn. Review the default-branch caller, project chec
 
 Do not set a required status or a controlled merge rule before a viable bootstrap path and independent reviewers have been established. The existing policy script requires protected integration rules; reconcile this dependency with the administrator in a reviewed activation plan before attempting live writes. Do not circumvent the preflight or disable existing protections.
 
-Private App keys are not inputs to this audit. Provision them only from an authorized local administrator session into protected environment secrets, following the activation guide. Do not use keys shared in chat or committed to any repository. Rotate exposed keys through GitHub App settings.
+Private App keys are not inputs to this audit. An authorized administrator can supply local key paths during approved provisioning.
 
 ## Scope of verification
 
-Offline inventory and readiness fixtures run in DevOps CI. This entry point does not yet provision teams, environments, rulesets or secret values, and does not apply policies. Existing administrative tooling remains authoritative for applying reviewed Actions policies. Live administrative reconciliation and activation require a separate reviewed implementation and verified owner credentials.
+Offline inventory, readiness and provisioning fixtures run in DevOps CI. The provisioning guide describes administrative plans and the remaining activation checks. The Actions policy tool applies reviewed organization event policies.
+
+Use the [provisioning guide](governance-provisioning.md) for reviewed administrative plans. Inventory presence alone grants no privileges.

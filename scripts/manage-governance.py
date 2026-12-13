@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
+import governance_provision as provision
+
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {"rust", "cpp", "python", "javascript", "data", "documentation", "infrastructure"}
 STAGES = {"candidate", "pilot", "excluded"}
@@ -24,18 +26,27 @@ def api(endpoint, paginate=False):
     args = ["gh", "api", "--hostname", "github.com", "-H",
             "X-GitHub-Api-Version: 2026-03-10"]
     if paginate:
-        args += ["--paginate", "--slurp"]
+        args += ["--paginate"]
     proc = subprocess.run(args + [endpoint], capture_output=True, text=True)
     if proc.returncode:
         # Do not echo arbitrary API output or credentials.
         raise AuditError("GitHub read failed: " + endpoint)
     try:
-        data = json.loads(proc.stdout)
-        if paginate:
-            if not isinstance(data, list) or any(not isinstance(page, list) for page in data):
+        if not paginate:
+            return json.loads(proc.stdout)
+        # gh versions without --slurp concatenate complete JSON pages.
+        decoder = json.JSONDecoder()
+        remaining = proc.stdout.lstrip()
+        items = []
+        while remaining:
+            page, end = decoder.raw_decode(remaining)
+            if not isinstance(page, list):
                 raise ValueError("unexpected page")
-            return [item for page in data for item in page]
-        return data
+            items.extend(page)
+            remaining = remaining[end:].lstrip()
+        if not proc.stdout.strip():
+            raise ValueError("missing pages")
+        return items
     except (ValueError, TypeError) as exc:
         raise AuditError("Invalid response: " + endpoint) from exc
 
@@ -244,9 +255,17 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ("discover", "check", "dry-run"):
         mode.add_argument("--" + flag, action="store_true")
+    mode.add_argument("--apply", type=Path, metavar="REVIEWED_PLAN")
+    parser.add_argument("--provision", action="store_true", help="Plan administrative provisioning with --dry-run or --check")
+    parser.add_argument("--status-key", type=Path)
+    parser.add_argument("--merge-key", type=Path)
     parser.add_argument("--repo", help="Repository name or Siderust/name")
     parser.add_argument("--admin", action="store_true", help="Read environment, variable and branch rule metadata")
     args = parser.parse_args()
+    if (args.status_key or args.merge_key) and not args.apply:
+        parser.error("Private keys are accepted only with --apply")
+    if args.provision and not (args.dry_run or args.check):
+        parser.error("--provision requires --dry-run or --check")
     inventory = json.loads((ROOT / "governance/repositories.json").read_text())
     policy = json.loads((ROOT / "governance/actions-policy.json").read_text())
     repos, admitted = load_config(inventory, policy)
@@ -256,6 +275,32 @@ def main():
         rows = [row for row in rows if row["name"] == name or row.get("actual_name") == name]
         if len(rows) != 1:
             raise AuditError("Repository selection did not identify exactly one entry")
+    if args.provision or args.apply:
+        if not args.repo:
+            rows = [row for row in rows if row["stage"] == "pilot"]
+        if not rows:
+            raise AuditError("No enrolled repositories selected")
+        config = inventory.get("provisioning", {})
+        provision.validate_config(config, repos)
+        def plan():
+            apps = provision.app_inventory(api)
+            reports = [provision.plan_repository(readiness(row, admitted), config.get(row["name"]), apps, api, ROOT)
+                       for row in rows]
+            return {"organization": "Siderust", "schema": 1, "apps": apps, "repositories": reports}
+        planned = plan()
+        if args.apply:
+            reviewed = json.loads(args.apply.read_text())
+            if planned != reviewed:
+                raise AuditError("Live state or inputs changed; review a new plan")
+            provision.apply(planned, {"status": args.status_key, "merge": args.merge_key})
+            observed = plan()
+            provision.verify_applied(planned, observed)
+            print(json.dumps(observed, indent=2, sort_keys=True))
+            return 0
+        print(json.dumps(planned, indent=2, sort_keys=True))
+        if args.check:
+            return 1 if any(row["blockers"] or row["operations"] or row.get("merge_key_pending") for row in planned["repositories"]) else 0
+        return 0
     if not args.discover:
         audited = []
         for row in rows:
@@ -286,6 +331,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (AuditError, OSError, KeyError, TypeError, ValueError) as exc:
+    except (AuditError, provision.ProvisionError, OSError, KeyError, TypeError, ValueError) as exc:
         print("Governance audit failed: " + str(exc), file=sys.stderr)
         sys.exit(2)
