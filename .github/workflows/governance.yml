@@ -27,6 +27,9 @@ permissions:
 jobs:
   governance:
     uses: ./.github/workflows/governance-shared.yml
+    secrets:
+      GOVERNANCE_STATUS_APP_KEY: ${{ github.event_name == 'pull_request_target' && secrets.GOVERNANCE_STATUS_APP_KEY || '' }}
+      GOVERNANCE_MERGE_APP_KEY: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.GOVERNANCE_MERGE_APP_KEY || '' }}
     with:
       policy-path: .
       policy-file: governance/policy.json

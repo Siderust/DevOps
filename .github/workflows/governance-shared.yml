@@ -2,6 +2,13 @@ name: Shared governance
 
 on:
   workflow_call:
+    secrets:
+      GOVERNANCE_STATUS_APP_KEY:
+        description: Status App key supplied by the governance-status environment
+        required: false
+      GOVERNANCE_MERGE_APP_KEY:
+        description: Merge App key supplied by the governance-merge environment
+        required: false
     inputs:
       policy-path:
         type: string
