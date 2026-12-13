@@ -30,3 +30,5 @@ Do not expose a status or merge App key to the candidate workflow. The approved-
 | Local hook checks | Shared Git hooks | Local validation and push range implementation | Advisory. Remotely enforced policy is authoritative |
 
 Use effective settings and attempted operations to confirm enforcement. See the [security guidance for trusted PR events](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+
+Map both App secret names explicitly in the reusable workflow caller. Guard the status mapping with `pull_request_target` and the merge mapping with `workflow_dispatch` on `main`, as in the DevOps caller. Store the keys only in their respective job environments. GitHub resolves environment secrets in the called jobs when the caller passes their names.
