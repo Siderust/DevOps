@@ -1,10 +1,11 @@
 """Plan GitHub governance provisioning without activating blocking rules."""
 import base64
 import json
-import os
 from pathlib import Path
 import subprocess
 import time
+from urllib.error import URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ORG = "Siderust"
 APPS = {
@@ -160,16 +161,33 @@ def app_jwt(app_id, path):
     return (unsigned + b"." + encode(signature)).decode("ascii")
 
 
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def read_as_app(endpoint, jwt):
+    # GitHub requires Bearer authentication for App JWTs.
+    request = Request("https://api.github.com/" + endpoint, headers={
+        "Authorization": "Bearer " + jwt, "X-GitHub-Api-Version": "2026-03-10",
+        "Accept": "application/vnd.github+json",
+    })
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=15) as result:
+            return json.load(result)
+    except URLError as exc:
+        raise ProvisionError("App authentication or installation read failed: " + endpoint) from exc
+
+
 def verify_keys_and_coverage(apps, names, key_paths):
     for kind, app in apps.items():
         local = key_paths[kind]
         if local is None or not local.is_file():
             raise ProvisionError(f"Local {kind} private-key path is required for application")
         jwt = app_jwt(app["id"], local)
-        env = dict(os.environ, GH_TOKEN=jwt)
         for name in names:
             endpoint = f"repos/{ORG}/{name}/installation"
-            response = json.loads(run_private(API + [endpoint], env=env))
+            response = read_as_app(endpoint, jwt)
             if (response["id"] != app["installation_id"] or response["app_id"] != app["id"] or
                     response.get("suspended_at") or response["repository_selection"] != "selected"):
                 raise ProvisionError(f"{kind} App installation coverage does not match {name}")

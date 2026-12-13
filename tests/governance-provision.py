@@ -1,4 +1,6 @@
 import importlib.util
+from io import BytesIO
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
@@ -87,6 +89,16 @@ class ProvisionTests(unittest.TestCase):
     def test_noop_apply_needs_no_keys_or_writes(self):
         p.apply({"repositories": [{"operations": [], "blockers": []}]}, {},
                 verify=lambda *args: self.fail("unexpected credential read"))
+
+    def test_app_read_uses_bearer_and_refuses_redirects(self):
+        with patch.object(p, "build_opener") as factory:
+            opener = factory.return_value
+            opener.open.return_value = BytesIO(b'{"id": 7}')
+            self.assertEqual(p.read_as_app("app", "fixture"), {"id": 7})
+            self.assertIsInstance(factory.call_args.args[0], p.NoRedirect)
+            request = opener.open.call_args.args[0]
+            self.assertEqual(request.full_url, "https://api.github.com/app")
+            self.assertEqual(request.headers["Authorization"], "Bearer fixture")
 
     def test_key_verification_rejects_missing_path(self):
         with self.assertRaisesRegex(p.ProvisionError, "private-key path"):
