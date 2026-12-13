@@ -31,3 +31,4 @@ jobs:
       - run: bash tests/install.sh
       - run: bash tests/governance.sh
       - run: bash tests/actions-policy.sh
+      - run: python3 tests/governance-inventory.py
