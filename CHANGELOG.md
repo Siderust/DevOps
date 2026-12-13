@@ -2,6 +2,11 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.1.6] - 2026-12-13
+### Fix
+- **governance**: manage scoped GitHub Actions event policies
+- **governance**: manage scoped GitHub Actions event policies
+
 ## [0.1.5] - 2026-12-12
 ### Fix
 - **release**: preserve the configured changelog source
