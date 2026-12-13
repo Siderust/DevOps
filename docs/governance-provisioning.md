@@ -40,3 +40,6 @@ Start with a single pilot. Before enabling the App-bound required status rule, u
 ## Recover or roll back
 
 If apply stops partway, retain the previous plan and capture a fresh plan. Compare GitHub resource IDs and direct metadata with the original record. Rerun only the missing approved operations with a newly reviewed plan. Before rolling back, check for intervening changes and revoke exposed credentials if needed. Remove only created IDs or resources proven absent in the original plan. Remove a newly created secret by its exact name and environment before removing that environment. Preserve existing legacy protection when disabling staged rules. Follow the [Actions policy rollback](governance-actions.md) for exceptions. A successful read or plan alone is not evidence that governance is active.
+
+For a status-only canary, retain the workflow run URL and the exact PR head SHA
+with the App-authored commit status in the change record.
