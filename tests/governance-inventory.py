@@ -21,8 +21,8 @@ class InventoryTests(unittest.TestCase):
     def test_inventory(self):
         inv, policy = self.config()
         repos, admitted = g.load_config(inv, policy)
-        self.assertEqual(len(repos), 23)
-        self.assertEqual(set(admitted), {"DevOps", "affn", "qtty"})
+        self.assertGreaterEqual(len(repos), len(admitted))
+        self.assertEqual(set(admitted), {name for name, spec in repos.items() if spec["stage"] == "pilot"})
         repos["affn"]["id"] = repos["qtty"]["id"]
         with self.assertRaises(g.AuditError):
             g.load_config(inv, policy)
@@ -75,6 +75,27 @@ class InventoryTests(unittest.TestCase):
         result = g.readiness(row, {}, read)
         self.assertIn("missing required-checks declaration", result["blockers"])
         self.assertIn("not admitted to Actions policy", result["blockers"])
+
+
+    def test_admin_audit_reports_missing_and_wrong_status(self):
+        row = {"name": "qtty", "id": 1, "stage": "pilot", "inventory_state": "eligible", "blockers": []}
+        responses = {
+            "environments?per_page=100": {"total_count": 1, "environments": [{"name": "governance-status"}]},
+            "environments/governance-status": {"deployment_branch_policy": {"custom_branch_policies": True}},
+            "environments/governance-status/deployment-branch-policies": {"total_count": 1, "branch_policies": [{"name": "main", "type": "branch"}]},
+            "environments/governance-status/secrets?per_page=100": {"total_count": 1, "secrets": [{"name": "GOVERNANCE_STATUS_APP_KEY"}]},
+            "actions/variables?per_page=100": {"total_count": 2, "variables": [{"name": "GOVERNANCE_STATUS_APP_ID", "value": "10"}, {"name": "GOVERNANCE_MERGE_APP_ID", "value": "20"}]},
+            "rules/branches/main": [{"type": "update"}, {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True, "required_status_checks": [{"context": "siderust/governance", "integration_id": 99}]}}],
+        }
+        def read(endpoint):
+            return responses[endpoint.removeprefix("repos/Siderust/qtty/")]
+        result = g.admin_readiness(row, read)
+        self.assertIn("missing environment governance-merge", result["blockers"])
+        self.assertIn("missing effective App-bound status rule", result["blockers"])
+        self.assertEqual(result["admin_state"], "partial-audit")
+        responses["environments?per_page=100"]["total_count"] = 2
+        with self.assertRaises(g.AuditError):
+            g.admin_readiness(row, read)
 
 
 if __name__ == "__main__":

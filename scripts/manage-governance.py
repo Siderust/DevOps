@@ -190,7 +190,10 @@ def admin_readiness(row, read=api):
         return row
     base = "repos/Siderust/" + quote(row["name"], safe="")
     blocked = row["blockers"]
-    environments = read(base + "/environments")["environments"]
+    response = read(base + "/environments?per_page=100")
+    environments = response["environments"]
+    if response["total_count"] != len(environments):
+        raise AuditError("Environment inventory incomplete")
     by_name = {item["name"]: item for item in environments}
     for kind in ("status", "merge"):
         name = "governance-" + kind
@@ -208,13 +211,15 @@ def admin_readiness(row, read=api):
                 blocked.append("missing independent merge approval configuration")
             if env.get("can_admins_bypass") is not False:
                 blocked.append("merge admin bypass not verified disabled")
-        # GitHub environment secret listing uses the repository ID.
-        listing = read("repositories/" + str(row["id"]) + "/environments/" + name + "/secrets?per_page=100")
+        # List metadata only, never retrieve or print secret values.
+        listing = read(base + "/environments/" + name + "/secrets?per_page=100")
         if listing["total_count"] > len(listing["secrets"]):
             blocked.append("secret inventory incomplete: " + name)
         if "GOVERNANCE_" + kind.upper() + "_APP_KEY" not in {s["name"] for s in listing["secrets"]}:
             blocked.append("missing environment secret: " + name)
     variables = read(base + "/actions/variables?per_page=100")
+    if variables["total_count"] != len(variables["variables"]):
+        raise AuditError("Variable inventory incomplete")
     ids = {x["name"]: x["value"] for x in variables["variables"]
            if x["name"] in ("GOVERNANCE_STATUS_APP_ID", "GOVERNANCE_MERGE_APP_ID")}
     if len(ids) != 2 or any(not re.fullmatch("[1-9][0-9]*", v) for v in ids.values()) or len(set(ids.values())) != 2:
@@ -227,6 +232,8 @@ def admin_readiness(row, read=api):
                any(c["context"] == "siderust/governance" and str(c.get("integration_id")) == expected
                    for c in x["parameters"].get("required_status_checks", [])) for x in rules):
         blocked.append("missing effective App-bound status rule")
+    # Separate identities are not sufficient: verify actual App installations and
+    # permissions independently before any provisioning.
     row["admin_state"] = "partial-audit"
     row["blockers"] = blocked
     return row
@@ -273,7 +280,7 @@ def main():
     print(json.dumps(report, indent=2, sort_keys=True))
     if args.discover or args.dry_run:
         return 0
-    return 2 if any(r["inventory_state"] != "eligible" or r.get("blockers") for r in rows) else 0
+    return 2 if any(r["inventory_state"] != "eligible" or r.get("blockers") or (args.admin and r["admin_state"] != "verified") for r in rows) else 0
 
 
 if __name__ == "__main__":
