@@ -1,0 +1,120 @@
+{
+  "organization": "Siderust",
+  "repositories": {
+    ".github": {
+      "id": 1259567148,
+      "profile": "infrastructure",
+      "stage": "candidate"
+    },
+    "affn": {
+      "id": 1120319224,
+      "profile": "rust",
+      "stage": "pilot"
+    },
+    "archive": {
+      "id": 1252473199,
+      "profile": "data",
+      "stage": "candidate"
+    },
+    "benches": {
+      "id": 1258521631,
+      "profile": "infrastructure",
+      "stage": "candidate"
+    },
+    "DevOps": {
+      "id": 1493770993,
+      "profile": "infrastructure",
+      "stage": "pilot"
+    },
+    "docs": {
+      "id": 1443468002,
+      "profile": "documentation",
+      "stage": "candidate"
+    },
+    "keplerian": {
+      "id": 1246049649,
+      "profile": "rust",
+      "stage": "candidate"
+    },
+    "optica": {
+      "id": 1249073700,
+      "profile": "rust",
+      "stage": "candidate"
+    },
+    "principia": {
+      "id": 1246078435,
+      "profile": "rust",
+      "stage": "candidate"
+    },
+    "qtty": {
+      "id": 1133852554,
+      "profile": "rust",
+      "stage": "pilot"
+    },
+    "qtty-cpp": {
+      "id": 1116218081,
+      "profile": "cpp",
+      "stage": "candidate"
+    },
+    "qtty-js": {
+      "id": 1175354548,
+      "profile": "javascript",
+      "stage": "candidate"
+    },
+    "qtty-py": {
+      "id": 1121237753,
+      "profile": "python",
+      "stage": "candidate"
+    },
+    "siderust": {
+      "id": 985032925,
+      "profile": "rust",
+      "stage": "candidate"
+    },
+    "siderust-cpp": {
+      "id": 1257476962,
+      "profile": "cpp",
+      "stage": "candidate"
+    },
+    "siderust-js": {
+      "id": 1175350975,
+      "profile": "javascript",
+      "stage": "candidate"
+    },
+    "siderust-py": {
+      "id": 1175349235,
+      "profile": "python",
+      "stage": "candidate"
+    },
+    "siderust.github.io": {
+      "id": 1258508550,
+      "profile": "documentation",
+      "stage": "candidate"
+    },
+    "sinum": {
+      "id": 1229070973,
+      "profile": "rust",
+      "stage": "candidate"
+    },
+    "tempoch": {
+      "id": 1229125700,
+      "profile": "rust",
+      "stage": "candidate"
+    },
+    "tempoch-cpp": {
+      "id": 1161878211,
+      "profile": "cpp",
+      "stage": "candidate"
+    },
+    "tempoch-js": {
+      "id": 1175355876,
+      "profile": "javascript",
+      "stage": "candidate"
+    },
+    "tempoch-py": {
+      "id": 1175337480,
+      "profile": "python",
+      "stage": "candidate"
+    }
+  }
+}
