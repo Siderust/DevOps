@@ -2,10 +2,12 @@
 import base64
 import importlib.util
 import json
+import sys
 import unittest
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "scripts"))
 spec = importlib.util.spec_from_file_location("governance", root / "scripts/manage-governance.py")
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
