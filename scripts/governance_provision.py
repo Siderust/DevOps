@@ -12,6 +12,7 @@ APPS = {
     "status": ("siderust-governance-status", {"statuses": "write", "metadata": "read"}),
     "merge": ("siderust-governance-merge", {"contents": "write", "pull_requests": "read", "metadata": "read"}),
 }
+TEAM_REPOSITORY_MEDIA = "application/vnd.github.v3.repository+json"
 ENV_POLICY = {"protected_branches": False, "custom_branch_policies": True}
 MAIN = {"name": "main", "type": "branch"}
 API = ["gh", "api", "--hostname", "github.com", "-H", "X-GitHub-Api-Version: 2026-03-10"]
@@ -83,7 +84,7 @@ def plan_repository(row, spec, apps, read, root):
     if team:
         identity = read(f"orgs/{ORG}/teams/{team}")
         members = read(f"orgs/{ORG}/teams/{team}/members?per_page=100", paginate=True)
-        team_repo = read(f"orgs/{ORG}/teams/{team}/repos/{ORG}/{name}")
+        team_repo = read(f"orgs/{ORG}/teams/{team}/repos/{ORG}/{name}", accept=TEAM_REPOSITORY_MEDIA)
         permission = team_repo["permissions"]
         if len({member["id"] for member in members if member["type"] == "User"}) >= 2 and (
                 permission.get("push") or permission.get("maintain") or permission.get("admin")):
@@ -254,7 +255,7 @@ def plan_controls(base, row, spec, apps, read, root, report):
         blockers.append("release team and observed CI checks required to stage rulesets")
         return
     team = read(f"orgs/{ORG}/teams/{release_team}")
-    team_repo = read(f"orgs/{ORG}/teams/{release_team}/repos/{ORG}/{row['name']}")
+    team_repo = read(f"orgs/{ORG}/teams/{release_team}/repos/{ORG}/{row['name']}", accept=TEAM_REPOSITORY_MEDIA)
     if not team_repo["permissions"].get("push"):
         blockers.append("release team lacks repository write access")
         return

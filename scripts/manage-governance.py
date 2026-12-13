@@ -22,9 +22,11 @@ class AuditError(Exception):
     pass
 
 
-def api(endpoint, paginate=False):
+def api(endpoint, paginate=False, accept=None):
     args = ["gh", "api", "--hostname", "github.com", "-H",
             "X-GitHub-Api-Version: 2026-03-10"]
+    if accept:
+        args += ["-H", "Accept: " + accept]
     if paginate:
         args += ["--paginate"]
     proc = subprocess.run(args + [endpoint], capture_output=True, text=True)

@@ -20,12 +20,14 @@ class ProvisionTests(unittest.TestCase):
                     "stage": "pilot", "inventory_state": "eligible", "declared_checks": ["CI"]}
         self.config = {"review_team": "reviewers", "release_team": "releasers", "audited_main_sha": "a" * 40}
 
-    def read(self, endpoint, paginate=False):
+    def read(self, endpoint, paginate=False, accept=None):
         if endpoint == "repos/Siderust/qtty":
             return {"permissions": {"admin": True}}
         if endpoint.endswith("/members?per_page=100"):
             return [{"id": number, "type": "User"} for number in (4, 5)]
         if "/teams/" in endpoint:
+            if "/repos/" in endpoint:
+                self.assertEqual(accept, p.TEAM_REPOSITORY_MEDIA)
             return {"id": 6, "permissions": {"push": True}}
         if "/check-runs?" in endpoint:
             return {"total_count": 1, "check_runs": [
@@ -47,10 +49,10 @@ class ProvisionTests(unittest.TestCase):
 
     def test_missing_installation_and_missing_reviewers_block(self):
         self.apps["status"]["installation_verified"] = False
-        def read(endpoint, paginate=False):
+        def read(endpoint, paginate=False, accept=None):
             if "/members?" in endpoint:
                 return [{"id": 7, "type": "User"}]
-            return self.read(endpoint, paginate)
+            return self.read(endpoint, paginate, accept)
         row = p.plan_repository(self.row, self.config, self.apps, read, ROOT)
         self.assertTrue(any("status App" in item for item in row["blockers"]))
         self.assertTrue(any("review team" in item for item in row["blockers"]))
