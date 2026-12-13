@@ -2,6 +2,22 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.2.0] - 2026-12-13
+### Feat
+- **governance**: plan and provision enrolled repositories (#17)
+- **governance**: plan and provision enrolled repositories
+- **governance**: inventory repositories and audit onboarding readiness (#15)
+- **governance**: inventory repositories and audit onboarding readiness
+
+### Fix
+- **governance**: skip deployments for status jobs (#20)
+- **governance**: skip deployments for status jobs
+- **governance**: pass protected App secrets by name (#19)
+- **governance**: pass protected App secrets by name
+- **governance**: request team repository permission metadata
+- **governance**: authenticate App coverage reads with bearer JWTs
+- **governance**: fail closed on incomplete administrative audits
+
 ## [0.1.6] - 2026-12-13
 ### Fix
 - **governance**: manage scoped GitHub Actions event policies
