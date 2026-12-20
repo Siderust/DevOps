@@ -125,6 +125,23 @@ git commit --amend --no-edit --quiet -a
 reject check_pr "$tip" "$(git rev-parse HEAD)" "$title" "$body"
 test "$(git tag --list)" = v1.0.0
 
+# Archive retains an empty Keep a Changelog section above the releases.
+git switch --quiet --detach "$tip"
+sed -i '/^## \[1.0.0\]/i ## [Unreleased]\n' CHANGELOG.md
+git commit -qam 'docs: retain the unreleased placeholder'
+archive_base=$(git rev-parse HEAD)
+cz bump --yes --check-consistency
+git tag -d v2.0.0
+check_pr "$archive_base" "$(git rev-parse HEAD)" "$title" "$body"
+sed -i 's/Initial release/Changed history/' CHANGELOG.md
+git commit --amend --no-edit --quiet -a
+reject check_pr "$archive_base" "$(git rev-parse HEAD)" "$title" "$body"
+git switch --quiet --detach "$archive_base"
+sed -i '/^## \[1.0.0\]/i ## [0.9.9]' CHANGELOG.md
+git commit -qam 'docs: introduce an unexpected first release'
+reject bash "$tools/scripts/check-release.sh" HEAD HEAD CHANGELOG.md
+grep -Fq 'The latest changelog entry must be [1.0.0]' "$scratch/rejected"
+
 # GitHub settings must bind distinct principals and permit only merge commits.
 bash "$tools/scripts/render-rulesets.sh" "$tools/governance/required-checks.json" 101 102 103 104 > "$scratch/rules.json"
 jq -e '.repository.allow_merge_commit and (.repository.allow_squash_merge | not) and
