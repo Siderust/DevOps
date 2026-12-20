@@ -8,6 +8,16 @@ fail() {
     exit 1
 }
 
+# Commitizen preserves a leading Keep a Changelog placeholder. Skip only
+# that exact first heading, retaining physical line numbers for date replay.
+first_release_heading() {
+    awk '/^## \[/ {
+        if (++count == 1 && $0 == "## [Unreleased]") next
+        print NR ":" $0
+        exit
+    }' "$1"
+}
+
 governed=false
 if [[ "${1:-}" == --governed ]]; then
     governed=true
@@ -62,7 +72,8 @@ if [[ -s "$scratch/tags" ]]; then
     git merge-base --is-ancestor "refs/tags/$previous_tag" "$base" ||
         fail "Expected existing release tag $previous_tag on the base history. Fetch full history and tags."
     "$base_has_changelog" || fail "A tagged release requires an existing changelog."
-    historical_heading=$(grep -m1 '^## \[' "$scratch/base-changelog" || true)
+    historical_heading=$(first_release_heading "$scratch/base-changelog")
+    historical_heading=${historical_heading#*:}
     if [[ -z "$historical_heading" ]]; then
         ! git cat-file -e "refs/tags/$previous_tag:$changelog" 2>/dev/null &&
             cmp -s "$scratch/base-changelog" "$scripts/../templates/changelog-preamble.md" ||
@@ -127,7 +138,8 @@ new_tag=$(cz version --project --tag)
 new_version=$(cz version --project)
 [[ "$new_tag" != "$previous_tag" && "$new_version" != "$previous_version" ]] ||
     fail "Commitizen must generate a new version and tag."
-new_heading=$(grep -nm1 '^## \[' "$changelog") || fail "Commitizen did not generate a release heading."
+new_heading=$(first_release_heading "$changelog")
+[[ -n "$new_heading" ]] || fail "Commitizen did not generate a release heading."
 heading_date=${new_heading##* - }
 [[ "${new_heading#*:}" == "## [$new_version] - $heading_date" &&
     ( "$heading_date" == "$before_date" || "$heading_date" == "$(date --utc +%F)" ) ]] ||
