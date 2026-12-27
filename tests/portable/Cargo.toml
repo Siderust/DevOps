@@ -1,0 +1,21 @@
+[package]
+name = "portable-smoke"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+resolver = "2"
+
+[features]
+host = ["probe/std"]
+heap = ["probe/alloc"]
+
+[dependencies]
+probe = { path = "probe", default-features = false }
+
+[build-dependencies]
+probe = { path = "probe", features = ["std"] }
+
+[profile.release]
+panic = "abort"

@@ -33,3 +33,14 @@ jobs:
       - run: bash tests/actions-policy.sh
       - run: python3 tests/governance-inventory.py
       - run: python3 tests/governance-provision.py
+
+  portable:
+    name: Portable Rust consumers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: bash scripts/setup-portable-rust.sh thumbv7em-none-eabihf
+      - run: bash scripts/setup-portable-rust.sh riscv32imac-unknown-none-elf
+      - run: bash tests/portable.sh
