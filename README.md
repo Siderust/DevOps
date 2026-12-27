@@ -2,6 +2,8 @@
 
 Shared release tooling for Siderust repositories. Commitizen owns release versions, changelog generation, commits, and tags. Cargo owns dependency resolution, packaging, and publish order. Each consumer owns its version declarations, release branch, crate selection, fixture paths, and approval policy.
 
+See [Portable Rust checks](docs/portable-rust.md) for running host consumers and linking bare-metal binaries with the shared composite action.
+
 ## Prerequisites
 
 Use Git with full history and tags, Bash on Linux with GNU coreutils and sed, CPython 3.12 with `venv` on glibc Linux x86-64 or arm64, jq, and Cargo 1.90 or later for workspace publication. Use the same exact Cargo version locally and in release CI so a lockfile generated locally can be replayed. The integration tests use Cargo 1.99.0. This release toolchain is independent of the crates' supported compiler versions.

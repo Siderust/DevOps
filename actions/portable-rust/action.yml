@@ -1,0 +1,35 @@
+name: Portable Rust consumer
+description: Run a locked host consumer or link a bare-metal smoke binary
+inputs:
+  manifest:
+    description: Path to the consumer Cargo.toml
+    required: true
+  bin:
+    description: Consumer binary name
+    required: true
+  profile:
+    description: std, alloc or core
+    required: true
+  target:
+    description: Target triple from the portable Rust matrix
+    required: true
+  features:
+    description: Comma-separated consumer features (defaults disabled)
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MANIFEST: ${{ inputs.manifest }}
+        BIN: ${{ inputs.bin }}
+        PROFILE: ${{ inputs.profile }}
+        TARGET: ${{ inputs.target }}
+        FEATURES: ${{ inputs.features }}
+      run: |
+        scripts="$GITHUB_ACTION_PATH/../../scripts"
+        bash "$scripts/setup-portable-rust.sh" "$TARGET"
+        if [[ $TARGET == xtensa-esp32-none-elf ]]; then
+          source "$HOME/export-esp.sh"
+        fi
+        bash "$scripts/check-portable-rust.sh" "$MANIFEST" "$BIN" "$PROFILE" "$TARGET" "$FEATURES"
