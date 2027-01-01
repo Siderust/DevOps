@@ -16,6 +16,7 @@ class ProvisionTests(unittest.TestCase):
         self.apps = {kind: {"id": number, "configuration_verified": True,
                             "installation_verified": True, "installation_id": number}
                      for number, kind in enumerate(p.APPS, 1)}
+        self.apps["status"]["bot_id"] = 101
         self.row = {"name": "qtty", "id": 3, "main_sha": "a" * 40, "blockers": [],
                     "stage": "pilot", "inventory_state": "eligible", "declared_checks": ["CI"]}
         self.config = {"review_team": "reviewers", "release_team": "releasers", "audited_main_sha": "a" * 40}
@@ -42,9 +43,11 @@ class ProvisionTests(unittest.TestCase):
     def test_plans_environment_creation_and_only_disabled_rulesets(self):
         row = p.plan_repository(self.row, self.config, self.apps, self.read, ROOT)
         self.assertEqual(row["blockers"], [])
-        self.assertEqual(len(row["operations"]), 10)
+        self.assertEqual(len(row["operations"]), 11)
         self.assertEqual(sum(op["after"].get("enforcement") == "disabled" for op in row["operations"]), 4)
         self.assertFalse(any(op["secret"] for op in row["operations"]))
+        self.assertIn({"name": "GOVERNANCE_STATUS_BOT_ID", "value": "101"},
+                      [op["after"] for op in row["operations"]])
         self.assertTrue(any(op["after"].get("type") == "branch" for op in row["operations"]))
 
     def test_missing_installation_and_missing_reviewers_block(self):
@@ -111,6 +114,8 @@ class ProvisionTests(unittest.TestCase):
             if "/installations?" in endpoint:
                 return {"total_count": 1, "installations": [
                     {"app_id": 2, "id": 9, "repository_selection": "all", "permissions": p.APPS["merge"][1]}]}
+            if endpoint.startswith("users/"):
+                return {"id": 101, "login": "siderust-governance-status[bot]", "type": "Bot"}
             kind = "merge" if endpoint.endswith("merge") else "status"
             return {"id": self.apps[kind]["id"], "owner": {"login": "Siderust"}, "permissions": p.APPS[kind][1]}
         apps = p.app_inventory(read)

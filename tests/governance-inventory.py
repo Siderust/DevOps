@@ -86,7 +86,7 @@ class InventoryTests(unittest.TestCase):
             "environments/governance-status": {"deployment_branch_policy": {"custom_branch_policies": True}},
             "environments/governance-status/deployment-branch-policies": {"total_count": 1, "branch_policies": [{"name": "main", "type": "branch"}]},
             "environments/governance-status/secrets?per_page=100": {"total_count": 1, "secrets": [{"name": "GOVERNANCE_STATUS_APP_KEY"}]},
-            "actions/variables?per_page=100": {"total_count": 2, "variables": [{"name": "GOVERNANCE_STATUS_APP_ID", "value": "10"}, {"name": "GOVERNANCE_MERGE_APP_ID", "value": "20"}]},
+            "actions/variables?per_page=100": {"total_count": 3, "variables": [{"name": "GOVERNANCE_STATUS_APP_ID", "value": "10"}, {"name": "GOVERNANCE_MERGE_APP_ID", "value": "20"}, {"name": "GOVERNANCE_STATUS_BOT_ID", "value": "30"}]},
             "rules/branches/main": [{"type": "update"}, {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True, "required_status_checks": [{"context": "siderust/governance", "integration_id": 99}]}}],
         }
         def read(endpoint):
