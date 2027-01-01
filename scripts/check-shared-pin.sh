@@ -17,7 +17,7 @@ if [[ "$permissions" != 160000 || "$type" != commit || ! "$oid" =~ ^[0-9a-f]{40}
     [[ "$(git config --blob "$revision:.gitmodules" --get "submodule.$path.path")" != "$path" ]] ||
     [[ "$(git config --blob "$revision:.gitmodules" --get "submodule.$path.url")" != "$url" ]]; then
     echo "Expected a gitlink at $path using $url." >&2
-    exit 1
+    exit 78
 fi
 check_workflow() {
     local workflow=$1 shared_workflow=$2 repository expected
@@ -26,7 +26,7 @@ check_workflow() {
     expected="uses: ${repository%.git}/.github/workflows/$shared_workflow@$oid"
     if ! git show "$revision:$workflow" | sed -E 's/^[[:space:]]*//' | grep -Fx "$expected" >/dev/null; then
         echo "$workflow must call the shared workflow at the same SHA as the gitlink." >&2
-        exit 1
+        exit 78
     fi
 }
 check_workflow "${5:-}" governance-shared.yml
@@ -38,7 +38,7 @@ git init --quiet --bare "$scratch"
 if [[ "$mode" == reachable ]]; then
     git -C "$scratch" fetch --quiet --no-tags -- "$url" refs/heads/main
     git -C "$scratch" merge-base --is-ancestor "$oid" FETCH_HEAD ||
-        { echo "$path must point to a revision reachable from the DevOps main branch." >&2; exit 1; }
+        { echo "$path must point to a revision reachable from the DevOps main branch." >&2; exit 78; }
 else
     git -C "$scratch" fetch --quiet --no-tags -- "$url" "$oid"
     [[ "$(git -C "$scratch" rev-parse FETCH_HEAD)" == "$oid" ]]

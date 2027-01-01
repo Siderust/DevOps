@@ -6,7 +6,7 @@ Changes to a pull request can include changes to the workflows and policy used t
 
 ## Decision
 
-Use a read-only candidate preview and a separate trusted-base workflow. A pinned reusable workflow keeps entry points small. The trusted path fetches Git objects, reads live PR metadata, and runs policy from the approved base without checking out or executing the candidate. It verifies a consumer's base gitlink before loading shared tooling. A dedicated GitHub App supplies the required commit status identity. Its token is restricted to that repository and status updates, and is passed only to reporting steps.
+Use a read-only candidate preview and a separate trusted-base workflow. A pinned reusable workflow keeps entry points small. The trusted path fetches Git objects, reads live PR metadata, and runs policy from the approved base without checking out or executing the candidate. It verifies a consumer's base gitlink before loading shared tooling. A dedicated GitHub App supplies the required commit status identity. Its status receipt binds the result to the PR number, snapshot and Actions attempt. Trusted publication and integration share a repository-wide lock. Candidate preview and the push audit run independently. Its token is restricted to that repository and status updates, and is passed only to reporting steps.
 
 Use merge commits for all governed PRs. This preserves significant commits and breaking footers, and preserves Commitizen's prepared release commit. The protected integration path uses a separately scoped App token and supplies the validated PR title explicitly to the merge API, with the exact head SHA. Require this App as the sole updater in a separate ruleset so the App's update bypass does not bypass reviews, checks or other protections. Restrict its availability to an authorized operator. A read-only post-merge audit detects out-of-band changes and is evidence, not a blocking rule.
 
@@ -20,7 +20,7 @@ Provision administrative resources from the reviewed organization inventory. Sta
 
 ## Boundaries
 
-Blocking enforcement depends on effective branch and tag rules, App installations, environment restrictions, and code ownership. Preview runs provide feedback. Strict up-to-date checks and a live metadata reread immediately before merge narrow the window in which metadata or the base SHA can change. The merge API receives the exact validated title. A concurrent description edit can still race the API call. Restrict ruleset-editing authority through organization membership and audit logs.
+Blocking enforcement depends on effective branch and tag rules, App installations, environment restrictions, and code ownership. Preview runs provide feedback. Strict up-to-date checks, an exact successful receipt, fresh validation and a final live reread limit stale integration. The merge API receives the validated title and head SHA. GitHub commit statuses and PR metadata do not share an atomic update operation. See the [lifecycle constraints](governance-lifecycle.md#remaining-concurrency-limits). Restrict ruleset-editing authority through organization membership and audit logs.
 
 A preview can initialize the canonical changelog preamble and previously absent version files on a base with neither an adopted policy nor Commitizen configuration. Trusted validation has no bootstrap switch.
 

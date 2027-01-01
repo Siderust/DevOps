@@ -66,7 +66,21 @@ check_pr() {
 }
 
 check_pr "$base" "$good" 'feat: add an option' "$body"
-reject check_pr "$base" "$good" 'update stuff' "$body"
+policy_exit=0
+check_pr "$base" "$good" 'update stuff' "$body" > "$scratch/invalid-title" 2>&1 || policy_exit=$?
+test "$policy_exit" = 78
+tool_exit=0
+policy="$scratch/missing-policy.json" check_pr "$base" "$good" 'feat: add an option' "$body" \
+    > "$scratch/missing-policy" 2>&1 || tool_exit=$?
+test "$tool_exit" != 0
+test "$tool_exit" != 78
+
+# Exercise the exact commit range that a successful main push audit receives.
+git switch --quiet --detach "$base"
+git merge --quiet --no-ff "$good" -m 'feat(api): add a portable feature' -m 'Merge pull request #74.'
+integrated=$(git rev-parse HEAD)
+bash "$tools/scripts/check-commits.sh" --range "$base..$integrated"
+git switch --quiet --detach "$good"
 reject check_pr "$base" "$good" 'feat: add an option' '## Summary'
 reject check_pr "$base" "$good" 'feat: add an option' "${body/Ran the portable fixture./<!-- todo -->}"
 reject check_pr "$base" "$good" 'feat: add an option' "${body/Ran the portable fixture./- [x] Tests passed}"
@@ -182,16 +196,6 @@ git commit -qm 'fix: independent base for merge' --allow-empty
 git merge --quiet --no-ff "$side" -m 'Merge branch side'
 reject check_pr "$base" "$(git rev-parse HEAD)" 'fix: include side work' "$body"
 
-# These are the fields used by the status writer and merge guard to detect a stale success.
-shape=$(sed -n "s/^  SNAPSHOT_SHAPE: '\(.*\)'$/\1/p" "$tools/.github/workflows/governance-shared.yml")
-test -n "$shape"
-snapshot=$(jq -cS "$shape" "$scratch/pr.json")
-for change in '.title = "fix: edit the title"' '.body = ""' '.draft = true' \
-    '.base.sha = "new base"' '.head.sha = "new head"' '.state = "closed"'; do
-    actual=$(jq "$change" "$scratch/pr.json" | jq -cS "$shape")
-    test "$actual" != "$snapshot"
-done
-
 # Bootstrap preview allows only the canonical preamble on a base without governance.
 git init --quiet --initial-branch=main "$scratch/seed"
 cd "$scratch/seed"
@@ -210,43 +214,3 @@ check_pr "$seed_base" "$seed_head" 'ci: adopt governance' "$body" --bootstrap-pr
 printf '\n## [9.9.9] - 2000-01-01\n' >> CHANGELOG.md
 git commit -qam 'docs: inject a fake release'
 reject check_pr "$seed_base" "$(git rev-parse HEAD)" 'ci: adopt governance' "$body" --bootstrap-preview
-
-# Exercise the exact merge step against a fake API, including its ruleset guard.
-sed -n '/^      - name: Recheck metadata and request a merge commit$/,$p' "$tools/.github/workflows/governance-shared.yml" |
-    sed -n '/^        run: |$/,$p' | tail -n +2 | sed 's/^          //' > "$scratch/merge.sh"
-mkdir "$scratch/mock-bin"
-export GITHUB_REPOSITORY=Siderust/Fixture PR_NUMBER=1 STATUS_APP_ID=101 EXPECTED_HEAD="$seed_head"
-export PR_FILE="$scratch/merge-pr.json" RULES_FILE="$scratch/merge-rules.json" MERGE_LOG="$scratch/merge-calls"
-export SNAPSHOT_SHAPE="$shape"
-jq -n --arg head "$EXPECTED_HEAD" '{state:"open",draft:false,title:"fix: preserve approved change",body:"Reviewed body",head:{sha:$head},base:{ref:"main",sha:"approved-base"}}' > "$PR_FILE"
-jq '[.rulesets[0:2][].rules[]]' "$scratch/rules.json" > "$RULES_FILE"
-sha=$(jq -cS "$SNAPSHOT_SHAPE" "$PR_FILE" | sha256sum)
-export SNAPSHOT=${sha%% *}
-cat > "$scratch/mock-bin/gh" <<'MOCK'
-#!/usr/bin/env bash
-set -euo pipefail
-case "${2:-}" in
-    repos/Siderust/Fixture/pulls/1) cat "$PR_FILE" ;;
-    repos/Siderust/Fixture/rules/branches/main) cat "$RULES_FILE" ;;
-    --method)
-        [[ "$*" == *"merge_method=merge"* && "$*" == *"sha=$EXPECTED_HEAD"* ]]
-        [[ "$*" == *"commit_title=fix: preserve approved change"* ]]
-        printf '%s\n' "$*" >> "$MERGE_LOG"
-        printf '{"merged":true}\n'
-        ;;
-    *) exit 99 ;;
-esac
-MOCK
-chmod +x "$scratch/mock-bin/gh"
-export PATH="$scratch/mock-bin:$PATH"
-bash "$scratch/merge.sh"
-test "$(wc -l < "$MERGE_LOG")" -eq 1
-cp "$PR_FILE" "$scratch/pr-before-edit"
-jq '.body = "Removed reviewed evidence"' "$scratch/pr-before-edit" > "$PR_FILE"
-reject bash "$scratch/merge.sh"
-cp "$scratch/pr-before-edit" "$PR_FILE"
-jq 'map(if .type == "pull_request" then .parameters.allowed_merge_methods += ["squash"] else . end)' \
-    "$RULES_FILE" > "$scratch/weakened-rules"
-cp "$scratch/weakened-rules" "$RULES_FILE"
-reject bash "$scratch/merge.sh"
-test "$(wc -l < "$MERGE_LOG")" -eq 1

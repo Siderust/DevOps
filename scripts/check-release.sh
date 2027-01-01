@@ -5,7 +5,7 @@ export TZ=UTC LC_ALL=C
 
 fail() {
     printf '%s\n' "$*" >&2
-    exit 1
+    exit 78
 }
 
 # Commitizen preserves a leading Keep a Changelog placeholder. Skip only

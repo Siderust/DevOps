@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-fail() { printf '%s\n' "$*" >&2; exit 1; }
+fail() { printf '%s\n' "$*" >&2; exit 78; }
 if (( $# < 3 || $# > 4 )) || [[ "${4:---bootstrap-preview}" != --bootstrap-preview ]]; then
     echo "Usage: $0 PR_JSON POLICY_JSON DEFAULT_BRANCH [--bootstrap-preview]" >&2
     exit 2
@@ -38,6 +38,7 @@ if [[ "$title" =~ ^[^[:space:]]+!:[[:space:]] ]] ||
     breaking=true
 fi
 
+body_status=0
 jq -r '.body // ""' "$pr" | awk -v breaking="$breaking" '
     BEGIN {
         count = split("Summary|Motivation|Validation|Breaking changes|Migration", required, "|")
@@ -85,7 +86,11 @@ jq -r '.body // ""' "$pr" | awk -v breaking="$breaking" '
         }
         exit status
     }
-'
+' || body_status=$?
+if [[ "$body_status" == 1 ]]; then
+    fail "The PR description does not meet the governance policy."
+fi
+if [[ "$body_status" != 0 ]]; then exit "$body_status"; fi
 
 fields=$(jq -cer '.version_fields | select(type == "array")' "$policy")
 # Require an explicit null and no protected version fields for unversioned consumers.

@@ -237,6 +237,9 @@ def admin_readiness(row, read=api):
            if x["name"] in ("GOVERNANCE_STATUS_APP_ID", "GOVERNANCE_MERGE_APP_ID")}
     if len(ids) != 2 or any(not re.fullmatch("[1-9][0-9]*", v) for v in ids.values()) or len(set(ids.values())) != 2:
         blocked.append("missing or invalid separate App IDs")
+    bot_ids = [x["value"] for x in variables["variables"] if x["name"] == "GOVERNANCE_STATUS_BOT_ID"]
+    if len(bot_ids) != 1 or not re.fullmatch("[1-9][0-9]*", bot_ids[0]):
+        blocked.append("missing or invalid status App bot ID")
     rules = read(base + "/rules/branches/main")
     if not any(x["type"] == "update" for x in rules):
         blocked.append("missing effective update restriction")

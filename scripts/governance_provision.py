@@ -50,6 +50,11 @@ def app_inventory(read):
                                           installation["permissions"] == permissions and
                                           installation["repository_selection"] == "selected"),
         }
+        if kind == "status":
+            bot = read(f"users/{slug}%5Bbot%5D")
+            if bot["login"] != f"{slug}[bot]" or bot["type"] != "Bot" or bot["id"] <= 0:
+                raise ProvisionError("Could not verify the status App bot identity")
+            result[kind]["bot_id"] = bot["id"]
     return result
 
 
@@ -141,6 +146,13 @@ def plan_repository(row, spec, apps, read, root):
             listing = paginate_object(read, endpoint + "/secrets", "secrets")
             if secret not in {item["name"] for item in listing}:
                 changes.append(operation("ADD_SECRET", endpoint, secret=secret))
+    bot_variable = "GOVERNANCE_STATUS_BOT_ID"
+    bot_value = str(apps["status"]["bot_id"])
+    if bot_variable not in variables:
+        changes.append(operation("POST", base + "/actions/variables",
+                                 after={"name": bot_variable, "value": bot_value}))
+    elif variables[bot_variable] != bot_value:
+        blockers.append("existing status App bot ID differs")
     plan_controls(base, row, spec, apps, read, root, report)
     return report
 
