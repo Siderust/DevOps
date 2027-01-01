@@ -2,6 +2,22 @@
 
 DevOps uses Commitizen to generate release entries from Conventional Commits.
 
+## [0.3.0] - 2027-01-01
+### BREAKING CHANGE
+- Consumers must grant statuses read to the reusable caller,
+configure the status App bot account ID and supply the reviewed snapshot
+digest in manual integration requests.
+
+### Feat
+- **ci**: check portable Rust consumers on host and bare-metal targets (#25)
+- **ci**: check portable Rust consumers on host and bare-metal targets
+
+### Fix
+- **governance**: bind trusted status to the PR lifecycle (#26)
+- **governance**: bind trusted status to the PR lifecycle
+- **release**: preserve the Unreleased heading during Commitizen replay (#24)
+- **release**: preserve the Unreleased heading during Commitizen replay
+
 ## [0.2.0] - 2026-12-13
 ### Feat
 - **governance**: plan and provision enrolled repositories (#17)
